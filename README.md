@@ -1,0 +1,62 @@
+# langstats
+
+Multilingual plain-text segmentation and analysis toolkit.
+
+## Structure
+
+```
+langstats/
+  segmentation/
+    rules.py       — punctuation rule maps (open/close, per script)
+    segment.py     — segment(text) -> nonclustered index
+  trie/
+    nodes.py       — TrieNode, SuffixTrie (LZW-style dictionary)
+    counting.py    — build_trie(text, segments) -> SuffixTrie
+  analysis/
+    loader.py      — segment_file(path) -> DataFrame
+    trie_frame.py  — trie_to_frame(trie) -> DataFrame
+data/              — test corpus (English, Hebrew, mixed)
+tests/             — parallel test tree
+```
+
+## Segmentation
+
+`segment(text)` returns a list of `(offset, open_len, close_offset, phrase_len)` tuples — a nonclustered index into the source text. Phrases are delimited by prosodic punctuation (periods, commas, question marks, etc.) with script-aware disambiguation:
+
+- **Latin**: full stop closes only before whitespace/EOF/quotes (not mid-abbreviation)
+- **CJK**: ideographic full stop and brackets close unconditionally
+- **Hebrew**: geresh/gershayim disambiguated by context (acronym vs. quotation)
+
+## Usage
+
+```python
+from langstats.analysis.loader import segment_file
+
+df = segment_file("data/english.txt")
+df.head()
+```
+
+Columns: `offset`, `open`, `phrase`, `close`. Concatenating `open + phrase + close` reconstructs the original text.
+
+## Trie
+
+`build_trie(text, segments)` constructs an LZW-style suffix trie from segment content spans (excluding open/close punctuation). Each node tracks `visit_count` — how many times the LZW walk passed through it across all segments. The walk resets to root on each dictionary miss, re-consuming the breaking character.
+
+```python
+from langstats.segmentation.segment import segment
+from langstats.trie.counting import build_trie
+from langstats.analysis.trie_frame import trie_to_frame
+
+text = open("data/english.txt").read()
+trie = build_trie(text, segment(text))
+df = trie_to_frame(trie)
+df.head()
+```
+
+Columns: `suffix`, `visit_count`. Sorted by visit count descending.
+
+## Tests
+
+```
+python3 -m pytest tests/ -v
+```
