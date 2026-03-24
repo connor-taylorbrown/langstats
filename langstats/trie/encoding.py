@@ -9,6 +9,8 @@ class CodeBook:
     width: int
     node_to_code: dict
     code_to_suffix: dict
+    suffix_to_code: dict
+    max_len: int
 
 
 def build_codebook(trie):
@@ -33,10 +35,15 @@ def build_codebook(trie):
     else:
         width = math.ceil(math.log2(num_codes))
 
+    suffix_to_code = {v: k for k, v in code_to_suffix.items()}
+    max_len = max((len(s) for s in suffix_to_code), default=0)
+
     return CodeBook(
         width=width,
         node_to_code=node_to_code,
         code_to_suffix=code_to_suffix,
+        suffix_to_code=suffix_to_code,
+        max_len=max_len,
     )
 
 
@@ -44,42 +51,20 @@ def encode_segment(content, codebook):
     if not content:
         return []
 
-    # Rebuild a suffix-to-node lookup from code_to_suffix for trie walking
-    # Actually we need the trie structure; codebook stores node ids.
-    # Better approach: walk code_to_suffix to find longest prefix matches.
-    # But that's slow. Instead, build a simple trie from the codebook.
-    root, node_codes = _build_lookup_trie(codebook)
-
+    suffix_to_code = codebook.suffix_to_code
+    max_len = codebook.max_len
+    n = len(content)
     codes = []
-    node = root
     i = 0
-    while i < len(content):
-        char = content[i]
-        if char in node["children"]:
-            node = node["children"][char]
-            i += 1
+    while i < n:
+        bound = min(max_len, n - i)
+        for length in range(bound, 0, -1):
+            candidate = content[i:i + length]
+            if candidate in suffix_to_code:
+                codes.append(suffix_to_code[candidate])
+                i += length
+                break
         else:
-            if node is not root:
-                codes.append(node["code"])
-                node = root
-                # re-consume char
-            else:
-                codes.append(UNKNOWN_CODE)
-                i += 1
-
-    if node is not root:
-        codes.append(node["code"])
-
+            codes.append(UNKNOWN_CODE)
+            i += 1
     return codes
-
-
-def _build_lookup_trie(codebook):
-    root = {"children": {}, "code": UNKNOWN_CODE}
-    for code, suffix in codebook.code_to_suffix.items():
-        node = root
-        for char in suffix:
-            if char not in node["children"]:
-                node["children"][char] = {"children": {}, "code": UNKNOWN_CODE}
-            node = node["children"][char]
-        node["code"] = code
-    return root, codebook.node_to_code
