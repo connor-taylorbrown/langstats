@@ -7,14 +7,12 @@ UNKNOWN_CODE = 0
 @dataclass
 class CodeBook:
     width: int
-    node_to_code: dict
     code_to_suffix: dict
     suffix_to_code: dict
     max_len: int
 
 
 def build_codebook(trie):
-    node_to_code = {}
     code_to_suffix = {}
     code = 1  # 0 reserved for unknown
 
@@ -24,7 +22,6 @@ def build_codebook(trie):
         for char in sorted(node.children.keys()):
             child = node.children[char]
             suffix = prefix + char
-            node_to_code[id(child)] = code
             code_to_suffix[code] = suffix
             code += 1
             stack.append((child, suffix))
@@ -40,7 +37,6 @@ def build_codebook(trie):
 
     return CodeBook(
         width=width,
-        node_to_code=node_to_code,
         code_to_suffix=code_to_suffix,
         suffix_to_code=suffix_to_code,
         max_len=max_len,

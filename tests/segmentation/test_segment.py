@@ -6,14 +6,6 @@ def phrases(text):
     return [text[offset : offset + length] for offset, _, _, length in segment(text)]
 
 
-def contents(text):
-    """Helper: return list of content-only slices (no open/close markers)."""
-    return [
-        text[offset + open_len : offset + close_off]
-        for offset, open_len, close_off, length in segment(text)
-    ]
-
-
 class TestBasicLatin:
     def test_no_punctuation(self):
         result = segment("hello world")
