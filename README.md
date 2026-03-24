@@ -15,6 +15,8 @@ langstats/
     pruning.py     — prune(trie, threshold) -> SuffixTrie
     encoding.py    — build_codebook(trie), encode_segment(content, codebook)
     clustering.py  — js_divergence, build_cluster_tree (AHC over transition rows)
+    landmark_clustering.py — two-phase landmark clustering for large matrices
+    embedding.py       — skip-gram code embeddings (train, nearest, cluster)
   analysis/
     loader.py      — segment_file(path), encode_file(path, codebook) -> DataFrame
     trie_frame.py  — trie_to_frame(trie) -> DataFrame
@@ -113,7 +115,7 @@ matrix.shape  # (2**codebook.width, 2**codebook.width)
 
 ## Clustering
 
-`build_cluster_tree(matrix)` performs agglomerative hierarchical clustering over the transition matrix rows using Jensen-Shannon divergence with complete linkage. Each row is normalised to a probability distribution (the next-code distribution for that code). Codes with no transitions are excluded. Returns a list of `(left, right, distance)` merge triples with non-decreasing distances.
+`build_cluster_tree(matrix)` performs agglomerative hierarchical clustering over the transition matrix rows using Jensen-Shannon divergence with complete linkage. Rows are additively smoothed and normalised to probability distributions. Codes with no transitions are excluded. Returns a list of `(left, right, distance)` merge triples with non-decreasing distances.
 
 ```python
 from langstats.trie.clustering import build_cluster_tree
@@ -121,6 +123,46 @@ from langstats.trie.clustering import build_cluster_tree
 merges = build_cluster_tree(matrix)
 for left, right, dist in merges:
     print(f"merge {left} + {right}  (JSD = {dist:.4f})")
+```
+
+For large matrices (n > ~10⁴), `cluster_two_phase` avoids the O(n²) pairwise distance matrix by clustering a frequency-weighted landmark sample and assigning remaining codes to the nearest cluster centroid:
+
+```python
+from langstats.trie.landmark_clustering import cluster_two_phase
+
+full_labels, merges = cluster_two_phase(
+    matrix,
+    m=2000,          # landmark sample size
+    threshold=0.2,   # JSD cut threshold for flat clusters
+    seed=42,         # reproducible sampling
+)
+# full_labels: {row_index: cluster_id} for every active code
+# merges: dendrogram over the landmark subset
+```
+
+Landmarks are sampled without replacement with probability proportional to row frequency (total transition count), so high-frequency codes — which have better-estimated distributions — are preferentially included. The landmark subset is clustered with full agglomerative complete linkage via `build_cluster_tree`, then the dendrogram is cut at `threshold` to produce flat clusters. Remaining codes are assigned to the nearest cluster centroid by JSD.
+
+## Embeddings
+
+`train_embeddings` trains skip-gram (word2vec) embeddings on code sequences, producing a `CodeEmbedding` that maps each code to a dense vector. Codes appearing in similar sequential contexts get similar embeddings.
+
+```python
+from langstats.trie.embedding import train_embeddings
+
+sentences = [codes for _, codes in encode_corpus(config, codebook)]
+embedding = train_embeddings(
+    sentences,
+    vocab_size=1 << codebook.width,
+    dim=128,        # embedding dimensionality
+    window=5,       # context window
+    min_count=1,    # minimum token frequency
+    epochs=5,       # training passes
+    seed=42,        # reproducibility
+)
+
+embedding[42]                   # vector for code 42
+embedding.nearest(42, k=5)     # 5 most similar codes by cosine similarity
+embedding.cluster(k=32)        # k-means clustering in embedding space
 ```
 
 ## Corpus pipeline
@@ -147,4 +189,77 @@ df.head()
 
 ```
 python3 -m pytest tests/ -v
+```
+
+## Examples
+
+### Discovering syntactic clusters
+
+Build a codebook from a corpus, train code embeddings, and cluster codes by distributional similarity.
+
+```python
+from langstats.analysis.corpus import CorpusConfig
+from langstats.analysis.pipeline import build_corpus_trie, encode_corpus
+from langstats.trie.pruning import prune
+from langstats.trie.encoding import build_codebook
+from langstats.trie.embedding import train_embeddings
+
+# 1. Build and prune the trie
+config = CorpusConfig(
+    archive="data/subs/en-he.txt.zip",
+    lang="en",
+    page_size=1000,
+    cutoff=50,
+)
+trie = build_corpus_trie(config)
+codebook = build_codebook(prune(trie, threshold=0.001))
+
+# 2. Train skip-gram embeddings on code sequences
+sentences = [codes for _, codes in encode_corpus(config, codebook)]
+embedding = train_embeddings(sentences, vocab_size=1 << codebook.width)
+
+# 3. Inspect: which codes behave like "th"?
+code_th = codebook.suffix_to_code["th"]
+for code, similarity in embedding.nearest(code_th, k=5):
+    print(f"  {codebook.code_to_suffix.get(code, '?'):>6s}  {similarity:.3f}")
+
+# 4. Cluster codes by syntactic role
+labels = embedding.cluster(k=32)
+```
+
+### Inspecting clusters
+
+Once codes are clustered, group the codebook to see what each cluster captured.
+
+```python
+from collections import defaultdict
+
+clusters = defaultdict(list)
+for code, cluster_id in labels.items():
+    suffix = codebook.code_to_suffix.get(code, f"<{code}>")
+    clusters[cluster_id].append(suffix)
+
+# Show the 5 largest clusters
+for cid, members in sorted(clusters.items(), key=lambda x: -len(x[1]))[:5]:
+    print(f"Cluster {cid} ({len(members)} codes): {members[:10]}")
+```
+
+### Scaling to large codebooks
+
+For codebooks with more than ~10,000 active codes, the full agglomerative path (`build_cluster_tree`) is impractical. Two alternatives:
+
+- **Skip-gram + k-means** (above): O(n·d) clustering in embedding space. Best when you have access to the raw code sequences.
+- **Landmark clustering** (`cluster_two_phase`): O(m² + n·k·d) where m is the landmark sample size. Works directly from the transition matrix without reprocessing the corpus.
+
+```python
+from langstats.trie.landmark_clustering import cluster_two_phase
+from langstats.analysis.pipeline import build_transition_matrix
+
+matrix = build_transition_matrix(config, codebook)
+
+# Landmark path (no reprocessing needed)
+labels_lm, merges = cluster_two_phase(matrix, m=2000, threshold=0.2, seed=42)
+
+# Skip-gram path (needs code sequences)
+labels_sg = embedding.cluster(k=32)
 ```

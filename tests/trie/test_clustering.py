@@ -1,7 +1,7 @@
 import math
 import numpy as np
 import pytest
-from langstats.trie.clustering import js_divergence, build_cluster_tree
+from langstats.trie.clustering import js_divergence, build_cluster_tree, _pairwise_jsd
 
 
 class TestJSDivergenceIdentical:
@@ -140,6 +140,45 @@ class TestInactiveCodesExcluded:
         assert len(merges) == 1
         all_codes = {merges[0][0], merges[0][1]}
         assert all_codes == {2, 5}
+
+
+class TestJSDBounded:
+    def test_all_distances_in_range(self):
+        rng = np.random.default_rng(99)
+        matrix = rng.integers(0, 100, size=(16, 16))
+        merges = build_cluster_tree(matrix)
+        for _, _, d in merges:
+            assert 0 <= d <= math.log(2) + 1e-9
+
+
+class TestJSDNonNegative:
+    def test_non_negative(self):
+        p = np.array([0.99, 0.01])
+        q = np.array([0.01, 0.99])
+        assert js_divergence(p, q) >= 0
+
+
+class TestSparseRowNoNaN:
+    def test_sparse_rows(self):
+        matrix = np.zeros((8, 8), dtype=np.int64)
+        matrix[0, 0] = 1
+        matrix[3, 7] = 1
+        merges = build_cluster_tree(matrix)
+        assert len(merges) == 1
+        _, _, d = merges[0]
+        assert np.isfinite(d)
+
+
+class TestPairwiseJSDMatchesScalar:
+    def test_vectorised_matches_scalar(self):
+        rng = np.random.default_rng(7)
+        raw = rng.random((5, 10)) + 1e-12
+        P = raw / raw.sum(axis=1, keepdims=True)
+        dist = _pairwise_jsd(P)
+        for i in range(P.shape[0]):
+            for j in range(P.shape[0]):
+                expected = js_divergence(P[i], P[j])
+                assert dist[i, j] == pytest.approx(expected, abs=1e-12)
 
 
 class TestDeterministic:

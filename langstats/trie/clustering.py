@@ -1,4 +1,8 @@
 import numpy as np
+from scipy.cluster.hierarchy import linkage
+from scipy.spatial.distance import squareform
+
+EPSILON = 1e-12
 
 
 def js_divergence(p, q):
@@ -7,56 +11,61 @@ def js_divergence(p, q):
 
 
 def _kl(p, q):
-    mask = p > 0
+    mask = (p > 0) & (q > 0)
     return np.sum(p[mask] * np.log(p[mask] / q[mask]))
 
 
-def build_cluster_tree(matrix):
-    row_sums = matrix.sum(axis=1, keepdims=True).astype(float)
-    P = np.divide(
-        matrix, row_sums,
-        where=row_sums > 0,
-        out=np.zeros(matrix.shape, dtype=float),
-    )
+def _pairwise_jsd(P):
+    """Vectorised pairwise Jensen-Shannon divergence for row-stochastic P."""
+    # M[i,j,:] = 0.5 * (P[i] + P[j])
+    M = 0.5 * (P[:, np.newaxis, :] + P[np.newaxis, :, :])
 
-    active = [i for i in range(P.shape[0]) if row_sums[i, 0] > 0]
+    # With smoothing, all entries > 0, so log is safe everywhere
+    kl_pm = np.sum(
+        np.where(P[:, np.newaxis, :] > 0,
+                 P[:, np.newaxis, :] * np.log(P[:, np.newaxis, :] / M),
+                 0.0),
+        axis=2,
+    )
+    kl_qm = np.sum(
+        np.where(P[np.newaxis, :, :] > 0,
+                 P[np.newaxis, :, :] * np.log(P[np.newaxis, :, :] / M),
+                 0.0),
+        axis=2,
+    )
+    dist = 0.5 * (kl_pm + kl_qm)
+    # Clamp diagonal and any floating-point noise to zero
+    np.fill_diagonal(dist, 0.0)
+    return dist
+
+
+def build_cluster_tree(matrix):
+    row_sums = matrix.sum(axis=1)
+    active = [i for i in range(matrix.shape[0]) if row_sums[i] > 0]
     n = len(active)
     if n <= 1:
         return []
 
-    # Pairwise JSD matrix over active codes
-    dist = np.zeros((n, n))
-    for i in range(n):
-        for j in range(i + 1, n):
-            d = js_divergence(P[active[i]], P[active[j]])
-            dist[i, j] = dist[j, i] = d
+    # Additive smoothing then normalise to distributions
+    smoothed = matrix[active].astype(float) + EPSILON
+    P = smoothed / smoothed.sum(axis=1, keepdims=True)
 
-    # Agglomerative clustering with complete linkage
-    # Map active index -> cluster (set of active indices)
-    clusters = {i: frozenset([i]) for i in range(n)}
+    # Vectorised pairwise JSD
+    dist = _pairwise_jsd(P)
+
+    # Agglomerative clustering via scipy (complete linkage, O(n² log n))
+    condensed = squareform(dist, checks=False)
+    Z = linkage(condensed, method="complete")
+
+    # Convert scipy merge matrix back to (left_code_id, right_code_id, distance)
+    # scipy indices 0..n-1 correspond to active[0..n-1]; higher indices are merges
+    cluster_members = {i: frozenset([i]) for i in range(n)}
     merges = []
-
-    while len(clusters) > 1:
-        ids = sorted(clusters.keys())
-        best_dist = float("inf")
-        best_i, best_j = -1, -1
-        for ai in range(len(ids)):
-            for aj in range(ai + 1, len(ids)):
-                d = _complete_linkage(dist, clusters[ids[ai]], clusters[ids[aj]])
-                if d < best_dist:
-                    best_dist = d
-                    best_i, best_j = ids[ai], ids[aj]
-
-        # Record merge using original code ids
-        left = active[min(clusters[best_i])]
-        right = active[min(clusters[best_j])]
-        merges.append((left, right, best_dist))
-
-        new_id = max(clusters.keys()) + 1
-        clusters[new_id] = clusters.pop(best_i) | clusters.pop(best_j)
+    for step, (ci, cj, d, _) in enumerate(Z):
+        ci, cj = int(ci), int(cj)
+        left = active[min(cluster_members[ci])]
+        right = active[min(cluster_members[cj])]
+        merges.append((left, right, float(d)))
+        cluster_members[n + step] = cluster_members[ci] | cluster_members[cj]
 
     return merges
-
-
-def _complete_linkage(dist, cluster_a, cluster_b):
-    return max(dist[i, j] for i in cluster_a for j in cluster_b)
