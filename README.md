@@ -14,6 +14,7 @@ langstats/
     counting.py    — build_trie(text, segments) -> SuffixTrie
     pruning.py     — prune(trie, threshold) -> SuffixTrie
     encoding.py    — build_codebook(trie), encode_segment(content, codebook)
+    clustering.py  — js_divergence, build_cluster_tree (AHC over transition rows)
   analysis/
     loader.py      — segment_file(path), encode_file(path, codebook) -> DataFrame
     trie_frame.py  — trie_to_frame(trie) -> DataFrame
@@ -108,6 +109,18 @@ from langstats.analysis.pipeline import build_transition_matrix
 
 matrix = build_transition_matrix(config, codebook)
 matrix.shape  # (2**codebook.width, 2**codebook.width)
+```
+
+## Clustering
+
+`build_cluster_tree(matrix)` performs agglomerative hierarchical clustering over the transition matrix rows using Jensen-Shannon divergence with complete linkage. Each row is normalised to a probability distribution (the next-code distribution for that code). Codes with no transitions are excluded. Returns a list of `(left, right, distance)` merge triples with non-decreasing distances.
+
+```python
+from langstats.trie.clustering import build_cluster_tree
+
+merges = build_cluster_tree(matrix)
+for left, right, dist in merges:
+    print(f"merge {left} + {right}  (JSD = {dist:.4f})")
 ```
 
 ## Corpus pipeline
