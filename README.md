@@ -18,7 +18,7 @@ langstats/
     loader.py      — segment_file(path), encode_file(path, codebook) -> DataFrame
     trie_frame.py  — trie_to_frame(trie) -> DataFrame
     corpus.py      — CorpusConfig (archive iterator with paging/cutoff)
-    pipeline.py    — build_corpus_trie(config), encode_corpus(config, codebook)
+    pipeline.py    — build_corpus_trie, encode_corpus, build_transition_matrix
 data/              — test corpus (English, Hebrew, mixed)
 data/subs/         — OpenSubtitles parallel corpus archives
 tests/             — parallel test tree
@@ -97,6 +97,17 @@ df = encode_file("data/english.txt", codebook)
 # Corpus -> generator of (content, codes) tuples
 for content, codes in encode_corpus(config, codebook):
     ...
+```
+
+## Transition matrix
+
+`build_transition_matrix(config, codebook)` streams encoded segments and counts code-to-code transitions into a `2^width × 2^width` numpy matrix. Transitions do not cross segment boundaries.
+
+```python
+from langstats.analysis.pipeline import build_transition_matrix
+
+matrix = build_transition_matrix(config, codebook)
+matrix.shape  # (2**codebook.width, 2**codebook.width)
 ```
 
 ## Corpus pipeline
