@@ -1,9 +1,10 @@
 import zipfile
 from langstats.analysis.corpus import CorpusConfig
-from langstats.analysis.pipeline import build_corpus_trie
+from langstats.analysis.pipeline import build_corpus_trie, encode_corpus
 from langstats.analysis.trie_frame import trie_to_frame
 from langstats.segmentation.segment import segment
 from langstats.trie.counting import build_trie
+from langstats.trie.encoding import build_codebook
 
 
 def _make_archive(tmp_path, en_lines, xx_lines, pair="en-xx"):
@@ -87,3 +88,44 @@ class TestAccumulatesAcrossPages:
         a = trie.root.children.get("a")
         assert a is not None
         assert a.visit_count > 1
+
+
+class TestEncodeCorpusYieldsTuples:
+    def test_yields_content_codes_pairs(self, tmp_path):
+        xx = ["Hello.", "World."]
+        archive = _make_archive(tmp_path, xx, xx)
+        config = CorpusConfig(archive=archive, lang="xx", page_size=100)
+        trie = build_corpus_trie(config)
+        cb = build_codebook(trie)
+        results = list(encode_corpus(config, cb))
+        assert len(results) > 0
+        for content, codes in results:
+            assert isinstance(content, str)
+            assert isinstance(codes, list)
+
+
+class TestEncodeCorpusCodesValid:
+    def test_all_codes_in_range(self, tmp_path):
+        xx = ["Hello, world.", "How are you?", "Fine, thanks."]
+        archive = _make_archive(tmp_path, xx, xx)
+        config = CorpusConfig(archive=archive, lang="xx", page_size=100)
+        trie = build_corpus_trie(config)
+        cb = build_codebook(trie)
+        max_code = (1 << cb.width) - 1
+        for content, codes in encode_corpus(config, cb):
+            for code in codes:
+                assert 0 <= code <= max_code
+
+
+class TestEncodeCorpusRespectsCutoff:
+    def test_cutoff_limits_output(self, tmp_path):
+        xx = [f"line{i}." for i in range(20)]
+        archive = _make_archive(tmp_path, xx, xx)
+        full_config = CorpusConfig(archive=archive, lang="xx", page_size=5)
+        trie = build_corpus_trie(full_config)
+        cb = build_codebook(trie)
+        full_results = list(encode_corpus(full_config, cb))
+        cut_config = CorpusConfig(archive=archive, lang="xx", page_size=5, cutoff=1)
+        cut_results = list(encode_corpus(cut_config, cb))
+        assert len(cut_results) < len(full_results)
+        assert len(cut_results) > 0

@@ -13,11 +13,12 @@ langstats/
     nodes.py       — TrieNode, SuffixTrie (LZW-style dictionary)
     counting.py    — build_trie(text, segments) -> SuffixTrie
     pruning.py     — prune(trie, threshold) -> SuffixTrie
+    encoding.py    — build_codebook(trie), encode_segment(content, codebook)
   analysis/
-    loader.py      — segment_file(path) -> DataFrame
+    loader.py      — segment_file(path), encode_file(path, codebook) -> DataFrame
     trie_frame.py  — trie_to_frame(trie) -> DataFrame
     corpus.py      — CorpusConfig (archive iterator with paging/cutoff)
-    pipeline.py    — build_corpus_trie(config) -> SuffixTrie
+    pipeline.py    — build_corpus_trie(config), encode_corpus(config, codebook)
 data/              — test corpus (English, Hebrew, mixed)
 data/subs/         — OpenSubtitles parallel corpus archives
 tests/             — parallel test tree
@@ -69,6 +70,33 @@ from langstats.trie.pruning import prune
 pruned = prune(trie, threshold=0.1)
 df = trie_to_frame(pruned)
 df.head()
+```
+
+## Encoding
+
+`build_codebook(trie)` assigns a fixed-width integer code to each node via sorted DFS (code 0 is reserved for unknown characters). The code width is `ceil(log2(num_codes))`, derived from the pruned trie's size. `encode_segment(content, codebook)` walks the trie greedily — on a miss, it emits the code for the longest match and re-consumes the breaking character.
+
+```python
+from langstats.trie.encoding import build_codebook, encode_segment
+
+codebook = build_codebook(pruned)
+codes = encode_segment("Hello", codebook)
+codebook.width        # bits per code
+codebook.code_to_suffix  # int -> str mapping
+```
+
+`encode_file` and `encode_corpus` provide file-level and corpus-level convenience wrappers:
+
+```python
+from langstats.analysis.loader import encode_file
+from langstats.analysis.pipeline import encode_corpus
+
+# Single file -> DataFrame with codes column
+df = encode_file("data/english.txt", codebook)
+
+# Corpus -> generator of (content, codes) tuples
+for content, codes in encode_corpus(config, codebook):
+    ...
 ```
 
 ## Corpus pipeline
