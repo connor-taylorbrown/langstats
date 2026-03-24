@@ -15,7 +15,10 @@ langstats/
   analysis/
     loader.py      — segment_file(path) -> DataFrame
     trie_frame.py  — trie_to_frame(trie) -> DataFrame
+    corpus.py      — CorpusConfig (archive iterator with paging/cutoff)
+    pipeline.py    — build_corpus_trie(config) -> SuffixTrie
 data/              — test corpus (English, Hebrew, mixed)
+data/subs/         — OpenSubtitles parallel corpus archives
 tests/             — parallel test tree
 ```
 
@@ -54,6 +57,26 @@ df.head()
 ```
 
 Columns: `suffix`, `visit_count`. Sorted by visit count descending.
+
+## Corpus pipeline
+
+`CorpusConfig` streams pages from a zipped parallel corpus archive. `build_corpus_trie` segments each page and accumulates into a single trie.
+
+```python
+from langstats.analysis.corpus import CorpusConfig
+from langstats.analysis.pipeline import build_corpus_trie
+from langstats.analysis.trie_frame import trie_to_frame
+
+config = CorpusConfig(
+    archive="data/subs/en-he.txt.zip",
+    lang="he",
+    page_size=1000,  # lines per page
+    cutoff=5,        # stop after 5 pages (omit for full corpus)
+)
+trie = build_corpus_trie(config)
+df = trie_to_frame(trie)
+df.head()
+```
 
 ## Tests
 
