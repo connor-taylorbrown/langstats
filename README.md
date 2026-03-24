@@ -12,6 +12,7 @@ langstats/
   trie/
     nodes.py       — TrieNode, SuffixTrie (LZW-style dictionary)
     counting.py    — build_trie(text, segments) -> SuffixTrie
+    pruning.py     — prune(trie, threshold) -> SuffixTrie
   analysis/
     loader.py      — segment_file(path) -> DataFrame
     trie_frame.py  — trie_to_frame(trie) -> DataFrame
@@ -57,6 +58,18 @@ df.head()
 ```
 
 Columns: `suffix`, `visit_count`. Sorted by visit count descending.
+
+## Pruning
+
+`prune(trie, threshold)` returns a new trie containing only nodes whose marginal probability meets the threshold. For each node, `P(suffix) = node.visit_count / total`, where `total` is the root's visit count (sum of all root children). Nodes below the threshold are removed along with their entire subtree. Since a child's visit count is always <= its parent's, ancestor survival is guaranteed. The original trie is not modified.
+
+```python
+from langstats.trie.pruning import prune
+
+pruned = prune(trie, threshold=0.1)
+df = trie_to_frame(pruned)
+df.head()
+```
 
 ## Corpus pipeline
 
