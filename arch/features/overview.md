@@ -26,3 +26,5 @@ self-contained and statically registered.
   nearest-neighbor codes on committed/buffer entries
 - **[pair_enrichment.md](pair_enrichment.md)** — `/pair` enhancement: replace
   flat codes list with `{code, length, cluster}` objects
+- **[dataset_class.md](dataset_class.md)** — `Dataset` / `CachedDataset`
+  refactor: unified data access and caching for request handlers
