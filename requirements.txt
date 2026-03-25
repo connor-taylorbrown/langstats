@@ -6,5 +6,7 @@ scipy
 gensim
 scikit-learn
 flask
+flask-cors
+flask-swagger-ui
 python-dotenv
 

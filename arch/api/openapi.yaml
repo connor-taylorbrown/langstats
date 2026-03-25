@@ -1,0 +1,209 @@
+openapi: "3.1.0"
+info:
+  title: langstats
+  version: "0.1.0"
+  description: >
+    Suffix-encoding search API for OpenSubtitles parallel corpora.
+
+servers:
+  - url: http://localhost:5000
+    description: Local development
+
+paths:
+  /encode:
+    get:
+      operationId: encode
+      summary: Encode input text against a dataset codebook
+      description: >
+        Suffix-walks the input one character at a time against the dataset's
+        codebook, returning committed codes, the active buffer, and
+        continuations (codebook entries reachable from the buffer).
+      parameters:
+        - name: dataset
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Archive stem, e.g. `en-ja.txt`
+          example: en-ja.txt
+        - name: lang
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Language code within the archive
+          example: en
+        - name: input
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Text to encode
+          example: the cat
+      responses:
+        "200":
+          description: Encoding result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EncodeResult"
+        "400":
+          description: Missing required parameter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Dataset not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /search:
+    get:
+      operationId: search
+      summary: Search segments by code intersection
+      description: >
+        Returns segments containing ALL given codes (AND semantics)
+        via inverted-index intersection.
+      parameters:
+        - name: dataset
+          in: query
+          required: true
+          schema:
+            type: string
+          example: en-ja.txt
+        - name: lang
+          in: query
+          required: true
+          schema:
+            type: string
+          example: en
+        - name: codes
+          in: query
+          required: true
+          schema:
+            type: array
+            items:
+              type: integer
+          description: Codes to intersect (AND semantics)
+          example: [3, 7, 12]
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 50
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 0
+      responses:
+        "200":
+          description: Search results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchResult"
+        "400":
+          description: Missing required parameter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Dataset not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+components:
+  schemas:
+    CommittedCode:
+      type: object
+      required: [code, suffix, offset, length]
+      properties:
+        code:
+          type: integer
+          description: Codebook code (0 = unknown)
+        suffix:
+          type: string
+          description: The matched suffix
+        offset:
+          type: integer
+          description: Start position in the input text
+        length:
+          type: integer
+          description: Length of the suffix in characters
+
+    BufferState:
+      type: object
+      required: [text, code, offset]
+      properties:
+        text:
+          type: string
+          description: Active (uncommitted) buffer text
+        code:
+          type: integer
+          description: Current code for the buffer (0 if unknown)
+        offset:
+          type: integer
+          description: Start position in the input text
+
+    Continuation:
+      type: object
+      required: [code, suffix]
+      properties:
+        code:
+          type: integer
+        suffix:
+          type: string
+          description: A codebook suffix that extends the current buffer
+
+    EncodeResult:
+      type: object
+      required: [committed, buffer, continuations]
+      properties:
+        committed:
+          type: array
+          items:
+            $ref: "#/components/schemas/CommittedCode"
+        buffer:
+          oneOf:
+            - $ref: "#/components/schemas/BufferState"
+            - type: "null"
+        continuations:
+          type: array
+          items:
+            $ref: "#/components/schemas/Continuation"
+
+    SearchHit:
+      type: object
+      required: [segment_id, content]
+      properties:
+        segment_id:
+          type: integer
+        content:
+          type: string
+
+    SearchResult:
+      type: object
+      required: [total, segments]
+      properties:
+        total:
+          type: integer
+        segments:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchHit"
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string

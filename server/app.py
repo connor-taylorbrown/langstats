@@ -2,15 +2,35 @@ import os
 import sqlite3
 
 from dotenv import load_dotenv
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, send_from_directory
+from flask_cors import CORS
+from flask_swagger_ui import get_swaggerui_blueprint
 
 from langstats.api.encode import handle_encode, setup_dataset
 
 load_dotenv()
 
 
+SPEC_PATH = os.path.join(os.path.dirname(__file__), "..", "arch", "api", "openapi.yaml")
+
+
 def create_app():
     app = Flask(__name__)
+    CORS(app)
+
+    # Swagger UI at /docs, spec served from /openapi.yaml
+    swagger_bp = get_swaggerui_blueprint(
+        "/docs", "/openapi.yaml", config={"app_name": "langstats"},
+    )
+    app.register_blueprint(swagger_bp, url_prefix="/docs")
+
+    @app.get("/openapi.yaml")
+    def openapi_spec():
+        return send_from_directory(
+            os.path.dirname(os.path.abspath(SPEC_PATH)),
+            os.path.basename(SPEC_PATH),
+            mimetype="text/yaml",
+        )
 
     db_path = os.environ["DB_PATH"]
     cache_maxsize = int(os.environ.get("LRU_CACHE_MAXSIZE", "4096"))
