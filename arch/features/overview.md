@@ -20,3 +20,5 @@ self-contained and statically registered.
   flow, and design rationale
 - **[test_plan.md](test_plan.md)** — test file layout, class/method inventory,
   migration from existing tests, and known gaps
+- **[embedding.md](embedding.md)** — embedding feature spec: schema, CLI args,
+  load/reload pseudocode, test plan, design decisions
