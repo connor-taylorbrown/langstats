@@ -22,3 +22,7 @@ self-contained and statically registered.
   migration from existing tests, and known gaps
 - **[embedding.md](embedding.md)** — embedding feature spec: schema, CLI args,
   load/reload pseudocode, test plan, design decisions
+- **[encode_neighbors.md](encode_neighbors.md)** — `/encode` enhancement:
+  nearest-neighbor codes on committed/buffer entries
+- **[pair_enrichment.md](pair_enrichment.md)** — `/pair` enhancement: replace
+  flat codes list with `{code, length, cluster}` objects
