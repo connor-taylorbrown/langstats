@@ -88,17 +88,36 @@ Suffix continuation queries and LRU caching.
 - **TestContinuationDecorator** — LRU cache: transparency, hits, misses,
   eviction
 
+### `test_feature.py`
+
+Feature protocol contract tests, parameterised over all registered features.
+
+- **TestFeatureInterface** — name, setup, schema validity, reload on empty DB,
+  table uniqueness, Feature subclass check
+
 ### `test_loader.py`
 
-Database schema and data persistence.
+Orchestrator: schema, trie/codebook persistence, skip/force, feature
+integration.
 
-- **TestSchemaCreation** — All four tables exist with correct structure
+- **TestSchemaCreation** — Core tables + feature tables exist
 - **TestTrieNodePersistence** — Nodes match in-memory trie, visit counts,
   depth, lexicographic ordering
-- **TestPostingsAndSegments** — Segments populated, codes valid, line numbers,
-  punctuation, content nonempty
-- **TestSkipLogic** — Skip existing / force reload
+- **TestSkipLogic** — Skip existing, force reload, force calls feature reload
+- **TestCodebookPersistence** — Row count, codes, suffixes, cross-table
+  integrity with postings
 - **TestMultipleLanguages** — Multi-language loading, language filter
+- **TestFeatureIntegration** — Feature tables created, populated by load,
+  cleared and repopulated by force
+
+### `features/test_index.py`
+
+Index feature unit tests (segments + postings).
+
+- **TestIndexLoad** — Segments populated, codes valid, line numbers,
+  punctuation, content nonempty (migrated from TestPostingsAndSegments)
+- **TestIndexReload** — Clears segments, clears postings, preserves other
+  dataset, reload-then-load repopulates
 
 ---
 

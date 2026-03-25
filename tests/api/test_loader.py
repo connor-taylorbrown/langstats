@@ -1,7 +1,8 @@
 import sqlite3
 import zipfile
 
-from langstats.api.loader import load_dataset
+from langstats.api.loader import init_db, load_dataset
+from langstats.api.features import FEATURES
 from langstats.trie.encoding import build_codebook, UNKNOWN_CODE
 from langstats.trie.nodes import SuffixTrie
 from langstats.segmentation.segment import segment
@@ -39,8 +40,11 @@ class TestSchemaCreation:
         tables = {r[0] for r in con.execute(
             "SELECT name FROM sqlite_master WHERE type='table'"
         )}
+        # core tables
         assert "datasets" in tables
         assert "trie_nodes" in tables
+        assert "codebook" in tables
+        # feature tables
         assert "postings" in tables
         assert "segments" in tables
 
@@ -115,73 +119,6 @@ class TestTrieNodePersistence:
         assert db_order == sorted(db_order)
 
 
-# -- Postings and segments ---------------------------------------------------
-
-class TestPostingsAndSegments:
-    def test_segments_populated(self, tmp_path):
-        db_path = _connect(tmp_path)
-        archive = _make_archive(tmp_path, CORPUS, CORPUS)
-        load_dataset(archive, "xx", db_path, prune_threshold=0.0)
-        con = sqlite3.connect(db_path)
-        count = con.execute(
-            "SELECT COUNT(*) FROM segments WHERE dataset_id=1"
-        ).fetchone()[0]
-        assert count > 0
-
-    def test_postings_reference_valid_codes(self, tmp_path):
-        db_path = _connect(tmp_path)
-        archive = _make_archive(tmp_path, CORPUS, CORPUS)
-        load_dataset(archive, "xx", db_path, prune_threshold=0.0)
-        con = sqlite3.connect(db_path)
-
-        # Build the set of valid codes from codebook table
-        valid_codes = {r[0] for r in con.execute(
-            "SELECT code FROM codebook WHERE dataset_id=1"
-        )}
-        valid_codes.add(UNKNOWN_CODE)
-
-        posting_codes = {r[0] for r in con.execute(
-            "SELECT DISTINCT code FROM postings WHERE dataset_id=1"
-        )}
-        assert posting_codes <= valid_codes
-
-    def test_segments_have_line(self, tmp_path):
-        db_path = _connect(tmp_path)
-        archive = _make_archive(tmp_path, CORPUS, CORPUS)
-        load_dataset(archive, "xx", db_path, prune_threshold=0.0)
-        con = sqlite3.connect(db_path)
-        rows = con.execute(
-            "SELECT line FROM segments WHERE dataset_id=1"
-        ).fetchall()
-        assert len(rows) > 0
-        for (line,) in rows:
-            assert line >= 0
-
-    def test_segments_have_punctuation(self, tmp_path):
-        db_path = _connect(tmp_path)
-        # "Hello, world." has closing punctuation on segments
-        archive = _make_archive(tmp_path, CORPUS, CORPUS)
-        load_dataset(archive, "xx", db_path, prune_threshold=0.0)
-        con = sqlite3.connect(db_path)
-        rows = con.execute(
-            "SELECT open_punc, close_punc FROM segments WHERE dataset_id=1"
-        ).fetchall()
-        assert len(rows) > 0
-        # At least some segments should have non-empty closing punctuation
-        close_puncs = [r[1] for r in rows]
-        assert any(cp != "" for cp in close_puncs)
-
-    def test_segment_content_nonempty(self, tmp_path):
-        db_path = _connect(tmp_path)
-        archive = _make_archive(tmp_path, CORPUS, CORPUS)
-        load_dataset(archive, "xx", db_path, prune_threshold=0.0)
-        con = sqlite3.connect(db_path)
-        empties = con.execute(
-            "SELECT COUNT(*) FROM segments WHERE dataset_id=1 AND content=''"
-        ).fetchone()[0]
-        assert empties == 0
-
-
 # -- Skip logic --------------------------------------------------------------
 
 class TestSkipLogic:
@@ -210,8 +147,28 @@ class TestSkipLogic:
         assert count == 1
         assert ts2 >= ts1
 
+    def test_force_calls_feature_reload(self, tmp_path):
+        db_path = _connect(tmp_path)
+        archive = _make_archive(tmp_path, CORPUS, CORPUS)
+        load_dataset(archive, "xx", db_path, prune_threshold=0.0)
 
-# -- Multiple languages ------------------------------------------------------
+        con = sqlite3.connect(db_path)
+        segs_before = con.execute(
+            "SELECT COUNT(*) FROM segments WHERE dataset_id=1"
+        ).fetchone()[0]
+        con.close()
+        assert segs_before > 0
+
+        load_dataset(archive, "xx", db_path, prune_threshold=0.0, force=True)
+
+        con = sqlite3.connect(db_path)
+        segs_after = con.execute(
+            "SELECT COUNT(*) FROM segments WHERE dataset_id=1"
+        ).fetchone()[0]
+        con.close()
+        # repopulated, not doubled
+        assert segs_after == segs_before
+
 
 # -- Codebook persistence ----------------------------------------------------
 
@@ -346,3 +303,60 @@ class TestMultipleLanguages:
         con = sqlite3.connect(db_path)
         langs = [r[0] for r in con.execute("SELECT lang FROM datasets")]
         assert langs == ["xx"]
+
+
+# -- Feature integration -----------------------------------------------------
+
+class TestFeatureIntegration:
+    def test_all_feature_tables_created(self, tmp_path):
+        db_path = str(tmp_path / "test.db")
+        con = init_db(db_path)
+        tables = {r[0] for r in con.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        )}
+        for feature in FEATURES:
+            # parse CREATE TABLE names from the feature schema
+            feature_con = sqlite3.connect(":memory:")
+            feature_con.executescript(feature.schema())
+            feature_tables = {r[0] for r in feature_con.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )}
+            feature_con.close()
+            assert feature_tables <= tables, (
+                f"feature {feature.name!r} tables {feature_tables} "
+                f"not in db tables {tables}"
+            )
+        con.close()
+
+    def test_load_populates_feature_tables(self, tmp_path):
+        db_path = _connect(tmp_path)
+        archive = _make_archive(tmp_path, CORPUS, CORPUS)
+        load_dataset(archive, "xx", db_path, prune_threshold=0.0)
+        con = sqlite3.connect(db_path)
+        # at minimum, the index feature should have rows
+        seg_count = con.execute("SELECT COUNT(*) FROM segments").fetchone()[0]
+        post_count = con.execute("SELECT COUNT(*) FROM postings").fetchone()[0]
+        assert seg_count > 0
+        assert post_count > 0
+        con.close()
+
+    def test_force_clears_feature_tables(self, tmp_path):
+        db_path = _connect(tmp_path)
+        archive = _make_archive(tmp_path, CORPUS, CORPUS)
+        load_dataset(archive, "xx", db_path, prune_threshold=0.0)
+
+        con = sqlite3.connect(db_path)
+        segs_before = con.execute(
+            "SELECT COUNT(*) FROM segments WHERE dataset_id=1"
+        ).fetchone()[0]
+        con.close()
+
+        load_dataset(archive, "xx", db_path, prune_threshold=0.0, force=True)
+
+        con = sqlite3.connect(db_path)
+        segs_after = con.execute(
+            "SELECT COUNT(*) FROM segments WHERE dataset_id=1"
+        ).fetchone()[0]
+        con.close()
+        # same count means it was cleared and repopulated, not doubled
+        assert segs_after == segs_before

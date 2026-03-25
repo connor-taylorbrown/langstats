@@ -8,8 +8,10 @@ A read-only REST API backed by SQLite, providing three endpoints:
 2. **`/search`** — term intersection over an inverted index of segments
 3. **`/pair`** — fetch a translation pair of segmented, encoded lines
 
-All write operations happen offline via loader scripts that process archives
-into the database.
+All write operations happen offline via the loader, which processes archives
+into the database. The loader is structured as an orchestrator with pluggable
+features — see [../features/overview.md](../features/overview.md) for the
+feature system design.
 
 ## Terminology
 
@@ -23,10 +25,12 @@ into the database.
 
 ## Database schema
 
-The trie is the source of truth. The codebook (code ↔ suffix mapping) is
-derived at startup via `build_codebook(trie)` — no separate codebook
-table. See [trie_persistence.md](trie_persistence.md) for the full
-relational-vs-document analysis.
+The schema is split between the **core** (owned by the loader orchestrator)
+and **feature tables** (owned by individual features). See
+[trie_persistence.md](trie_persistence.md) for the relational-vs-document
+analysis.
+
+### Core tables (loader orchestrator)
 
 ```sql
 -- One row per dataset+language that has been loaded
@@ -47,6 +51,18 @@ CREATE TABLE trie_nodes (
     PRIMARY KEY (dataset_id, suffix)
 );
 
+-- Persisted codebook (code ↔ suffix mapping)
+CREATE TABLE codebook (
+    dataset_id  INTEGER NOT NULL REFERENCES datasets(id),
+    code        INTEGER NOT NULL,
+    suffix      TEXT NOT NULL,
+    PRIMARY KEY (dataset_id, code)
+);
+```
+
+### Index feature tables (`features/index.py`)
+
+```sql
 -- Inverted index: maps codepoints to segments
 CREATE TABLE postings (
     dataset_id  INTEGER NOT NULL REFERENCES datasets(id),

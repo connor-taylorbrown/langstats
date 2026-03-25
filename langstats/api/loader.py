@@ -4,13 +4,15 @@ import sqlite3
 from datetime import datetime, timezone
 
 from langstats.analysis.corpus import CorpusConfig
-from langstats.analysis.pipeline import build_corpus_trie, encode_corpus
+from langstats.analysis.pipeline import build_corpus_trie
 from langstats.trie.encoding import build_codebook
 from langstats.trie.pruning import prune
 
+from langstats.api.features import FEATURES
+
 log = logging.getLogger(__name__)
 
-SCHEMA = """\
+CORE_SCHEMA = """\
 CREATE TABLE IF NOT EXISTS datasets (
     id          INTEGER PRIMARY KEY,
     archive     TEXT NOT NULL,
@@ -33,32 +35,14 @@ CREATE TABLE IF NOT EXISTS codebook (
     suffix      TEXT NOT NULL,
     PRIMARY KEY (dataset_id, code)
 );
-
-CREATE TABLE IF NOT EXISTS postings (
-    dataset_id  INTEGER NOT NULL REFERENCES datasets(id),
-    code        INTEGER NOT NULL,
-    segment_id  INTEGER NOT NULL,
-    PRIMARY KEY (dataset_id, code, segment_id)
-);
-
-CREATE TABLE IF NOT EXISTS segments (
-    dataset_id  INTEGER NOT NULL REFERENCES datasets(id),
-    segment_id  INTEGER NOT NULL,
-    line        INTEGER NOT NULL,
-    content     TEXT NOT NULL,
-    open_punc   TEXT NOT NULL DEFAULT '',
-    close_punc  TEXT NOT NULL DEFAULT '',
-    PRIMARY KEY (dataset_id, segment_id)
-);
-
-CREATE INDEX IF NOT EXISTS ix_segments_line
-    ON segments(dataset_id, line);
 """
 
 
 def init_db(db_path):
     con = sqlite3.connect(db_path)
-    con.executescript(SCHEMA)
+    con.executescript(CORE_SCHEMA)
+    for feature in FEATURES:
+        con.executescript(feature.schema())
     return con
 
 
@@ -89,6 +73,7 @@ def load_dataset(
     page_size=1000,
     cutoff=None,
     force=False,
+    args=None,
 ):
     log.info("load_dataset: archive=%s lang=%s db=%s force=%s", archive_path, lang, db_path, force)
     con = init_db(db_path)
@@ -129,8 +114,8 @@ def load_dataset(
         log.info("force reload: clearing existing data for dataset_id=%d", dataset_id)
         con.execute("DELETE FROM trie_nodes WHERE dataset_id=?", (dataset_id,))
         con.execute("DELETE FROM codebook WHERE dataset_id=?", (dataset_id,))
-        con.execute("DELETE FROM postings WHERE dataset_id=?", (dataset_id,))
-        con.execute("DELETE FROM segments WHERE dataset_id=?", (dataset_id,))
+        for feature in FEATURES:
+            feature.reload(con, dataset_id)
         con.execute(
             "UPDATE datasets SET loaded_at=? WHERE id=?", (now, dataset_id)
         )
@@ -158,28 +143,11 @@ def load_dataset(
     )
     log.info("persisted %d codebook entries", len(codebook.code_to_suffix))
 
-    segment_id = 0
-    for line, content, open_punc, close_punc, codes in encode_corpus(
-        corpus, codebook
-    ):
-        if not content:
-            continue
-        con.execute(
-            "INSERT INTO segments"
-            " (dataset_id, segment_id, line, content, open_punc, close_punc)"
-            " VALUES (?, ?, ?, ?, ?, ?)",
-            (dataset_id, segment_id, line, content, open_punc, close_punc),
-        )
-        for code in set(codes):
-            con.execute(
-                "INSERT OR IGNORE INTO postings (dataset_id, code, segment_id)"
-                " VALUES (?, ?, ?)",
-                (dataset_id, code, segment_id),
-            )
-        segment_id += 1
+    for feature in FEATURES:
+        feature.load(con, dataset_id, codebook, corpus, args)
 
     con.commit()
-    log.info("committed: %d segments, dataset_id=%d", segment_id, dataset_id)
+    log.info("committed: dataset_id=%d", dataset_id)
     con.close()
 
 
@@ -206,6 +174,8 @@ def main():
     parser.add_argument("--prune-threshold", type=float, default=0.001)
     parser.add_argument("--page-size", type=int, default=1000)
     parser.add_argument("--cutoff", type=int, default=None)
+    for feature in FEATURES:
+        feature.setup(parser)
     args = parser.parse_args()
 
     archives = sorted(glob.glob(os.path.join(args.archive_dir, "*.txt.zip")))
@@ -227,6 +197,7 @@ def main():
                 page_size=args.page_size,
                 cutoff=args.cutoff,
                 force=args.force,
+                args=args,
             )
 
 

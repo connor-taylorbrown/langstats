@@ -23,7 +23,10 @@ langstats/
     corpus.py      — CorpusConfig (archive iterator with paging/cutoff)
     pipeline.py    — build_corpus_trie, encode_corpus, build_transition_matrix
   api/
-    loader.py      — load archives into SQLite (trie_nodes, codebook, postings, segments)
+    loader.py      — orchestrator: CLI, dataset lifecycle, codebook persistence
+    feature.py     — Feature ABC (standard interface for loader extensions)
+    features/
+      index.py     — inverted index feature (segments + postings tables)
     store.py       — build_codebook_from_rows, lru_continuations decorator
     walk.py        — suffix_walk (LZW-style, character-at-a-time)
     encode.py      — handle_encode, setup_dataset
