@@ -4,3 +4,5 @@ __pycache__/
 data/subs/
 .env
 *.db
+htmlcov/
+.coverage

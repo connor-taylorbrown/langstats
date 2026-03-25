@@ -9,4 +9,6 @@ flask
 flask-cors
 flask-swagger-ui
 python-dotenv
-
+pytest-cov
+ruff
+vulture

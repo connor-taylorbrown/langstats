@@ -10,6 +10,14 @@ class CorpusConfig:
     page_size: int = 1000
     cutoff: int | None = None
 
+    def with_cutoff(self, cutoff):
+        return CorpusConfig(
+            archive=self.archive,
+            lang=self.lang,
+            page_size=self.page_size,
+            cutoff=cutoff
+        )
+
     def _member_name(self, zf):
         # archive stem is the pair, e.g. "en-he.txt" from "en-he.txt.zip"
         for name in zf.namelist():
