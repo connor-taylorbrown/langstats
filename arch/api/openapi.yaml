@@ -84,11 +84,9 @@ paths:
           in: query
           required: true
           schema:
-            type: array
-            items:
-              type: integer
-          description: Codes to intersect (AND semantics)
-          example: [3, 7, 12]
+            type: string
+          description: Comma-separated codepoints to intersect (AND semantics)
+          example: "3,7,12"
         - name: limit
           in: query
           required: false
@@ -116,6 +114,50 @@ paths:
                 $ref: "#/components/schemas/Error"
         "404":
           description: Dataset not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /pair:
+    get:
+      operationId: pair
+      summary: Fetch a translation pair
+      description: >
+        Given an archive and a global line number, returns the segmented
+        and encoded line for every language loaded from that archive.
+        Each segment's content is encoded on the fly via the language's
+        codebook.
+      parameters:
+        - name: dataset
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Archive stem, e.g. `en-ja.txt`
+          example: en-ja.txt
+        - name: line
+          in: query
+          required: true
+          schema:
+            type: integer
+          description: Global line number (0-indexed)
+          example: 42
+      responses:
+        "200":
+          description: Translation pair
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PairResult"
+        "400":
+          description: Missing required parameter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No languages loaded for this archive
           content:
             application/json:
               schema:
@@ -183,10 +225,13 @@ components:
 
     SearchHit:
       type: object
-      required: [segment_id, content]
+      required: [segment_id, line, content]
       properties:
         segment_id:
           type: integer
+        line:
+          type: integer
+          description: Global corpus line number (identifies the translation pair)
         content:
           type: string
 
@@ -200,6 +245,42 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SearchHit"
+
+    PairSegment:
+      type: object
+      required: [content, open_punc, close_punc, codes]
+      properties:
+        content:
+          type: string
+          description: Inner text (punctuation stripped)
+        open_punc:
+          type: string
+          description: Opening punctuation
+        close_punc:
+          type: string
+          description: Closing punctuation
+        codes:
+          type: array
+          items:
+            type: integer
+          description: Encoded codepoints from the language's codebook
+
+    LanguageSegments:
+      type: object
+      required: [segments]
+      properties:
+        segments:
+          type: array
+          items:
+            $ref: "#/components/schemas/PairSegment"
+
+    PairResult:
+      type: object
+      description: >
+        Keys are language codes (e.g. "en", "he"). Each value contains
+        the segmented and encoded line for that language.
+      additionalProperties:
+        $ref: "#/components/schemas/LanguageSegments"
 
     Error:
       type: object

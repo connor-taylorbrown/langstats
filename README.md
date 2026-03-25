@@ -104,8 +104,8 @@ from langstats.analysis.pipeline import encode_corpus
 # Single file -> DataFrame with codes column
 df = encode_file("data/english.txt", codebook)
 
-# Corpus -> generator of (content, codes) tuples
-for content, codes in encode_corpus(config, codebook):
+# Corpus -> generator of (line, content, open_punc, close_punc, codes) tuples
+for line, content, open_punc, close_punc, codes in encode_corpus(corpus, codebook):
     ...
 ```
 
@@ -156,7 +156,7 @@ Landmarks are sampled without replacement with probability proportional to row f
 ```python
 from langstats.trie.embedding import train_embeddings
 
-sentences = [codes for _, codes in encode_corpus(config, codebook)]
+sentences = [codes for *_, codes in encode_corpus(config, codebook)]
 embedding = train_embeddings(
     sentences,
     vocab_size=1 << codebook.width,
@@ -196,7 +196,12 @@ df.head()
 
 A read-only search API for encoding text against a loaded dataset. The database is populated offline by a loader script; the Flask server serves requests from the pre-built index.
 
-See [arch/api/](arch/api/) for the full architecture sketch.
+See [arch/api/](arch/api/) for the full architecture sketch, including:
+
+- **[overview.md](arch/api/overview.md)** — endpoint specs, database schema, SQL queries, pseudocode, and test plan
+- **[openapi.yaml](arch/api/openapi.yaml)** — OpenAPI 3.1.0 spec (validate with `./venv/bin/python -c "import yaml; yaml.safe_load(open('arch/api/openapi.yaml'))"`)
+
+When adding or modifying an endpoint, update both files. The OpenAPI spec defines the parameter types, response schemas, and status codes; the overview provides the implementation detail (SQL, caching, pseudocode). The handler modules under `langstats/api/` (`encode.py`, `search.py`, `pair.py`) are the source of truth for response shapes — match the spec to what they return.
 
 ### 1. Load datasets
 
@@ -282,6 +287,98 @@ Each keystroke is an O(1) dict lookup against the in-memory codebook. Continuati
 | 400    | Missing `dataset`, `lang`, or `input` parameter |
 | 404    | Dataset/language pair not loaded  |
 
+### GET /search
+
+Intersection search over the inverted index. Returns segments whose postings contain all provided codepoints (AND semantics).
+
+**Parameters:**
+
+| Param   | Type    | Required | Description                             |
+|---------|---------|----------|-----------------------------------------|
+| dataset | string  | yes      | Archive stem, e.g. `en-he.txt`          |
+| lang    | string  | yes      | Language code, e.g. `he`                |
+| codes   | string  | yes      | Comma-separated codepoints, e.g. `12,7` |
+| limit   | integer | no       | Max results (default 50)                |
+| offset  | integer | no       | Pagination offset (default 0)           |
+
+**Example:**
+
+```
+GET /search?dataset=en-he.txt&lang=en&codes=12,7
+```
+
+```json
+{
+  "total": 142,
+  "segments": [
+    {"segment_id": 8012, "line": 12, "content": "the quick brown fox"},
+    {"segment_id": 9301, "line": 301, "content": "the question remained"}
+  ]
+}
+```
+
+Each segment includes a global `line` number that identifies the translation pair. Pass it to `/pair` to fetch both languages.
+
+**Errors:**
+
+| Status | Condition                        |
+|--------|----------------------------------|
+| 400    | Missing `dataset`, `lang`, or `codes` parameter |
+| 404    | Dataset/language pair not loaded  |
+
+### GET /pair
+
+Fetch a translation pair. Given an archive and a global line number, returns the segmented and encoded line for every language loaded from that archive.
+
+Each segment's content is encoded on the fly via `encode_segment` against the language's codebook — O(n) in segment length. Caching is unnecessary given the high cardinality of the line set.
+
+**Parameters:**
+
+| Param   | Type    | Required | Description                      |
+|---------|---------|----------|----------------------------------|
+| dataset | string  | yes      | Archive stem, e.g. `en-he.txt`   |
+| line    | integer | yes      | Global line number (0-indexed)   |
+
+**Example:**
+
+```
+GET /pair?dataset=en-he.txt&line=42
+```
+
+```json
+{
+  "en": {
+    "segments": [
+      {
+        "content": "the quick brown fox",
+        "open_punc": "",
+        "close_punc": ".\n",
+        "codes": [12, 7, 3, 44]
+      }
+    ]
+  },
+  "he": {
+    "segments": [
+      {
+        "content": "השועל החום המהיר",
+        "open_punc": "",
+        "close_punc": ".\n",
+        "codes": [5, 22, 8, 31]
+      }
+    ]
+  }
+}
+```
+
+Each key is a language code. A language appears only if loaded for this archive. If no segments exist for the given line, that language's `segments` list is empty.
+
+**Errors:**
+
+| Status | Condition                        |
+|--------|----------------------------------|
+| 400    | Missing `dataset` or `line` parameter |
+| 404    | No languages loaded for this archive  |
+
 ## Tests
 
 ```
@@ -312,7 +409,7 @@ trie = build_corpus_trie(config)
 codebook = build_codebook(prune(trie, threshold=0.001))
 
 # 2. Train skip-gram embeddings on code sequences
-sentences = [codes for _, codes in encode_corpus(config, codebook)]
+sentences = [codes for *_, codes in encode_corpus(config, codebook)]
 embedding = train_embeddings(sentences, vocab_size=1 << codebook.width)
 
 # 3. Inspect: which codes behave like "th"?

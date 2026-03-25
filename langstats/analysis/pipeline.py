@@ -15,15 +15,15 @@ def build_corpus_trie(corpus):
 
 
 def encode_corpus(corpus, codebook):
-    for page, page_text in enumerate(corpus):
+    line = 0
+    for page_text in corpus:
         segs = segment(page_text)
-        line = 0
         for offset, open_len, close_off, length in segs:
             open_punc = page_text[offset:offset + open_len]
             content = page_text[offset + open_len:offset + close_off]
             close_punc = page_text[offset + close_off:offset + length]
             codes = encode_segment(content, codebook)
-            yield page, line, content, open_punc, close_punc, codes
+            yield line, content, open_punc, close_punc, codes
             if close_punc.endswith("\n"):
                 line += 1
 

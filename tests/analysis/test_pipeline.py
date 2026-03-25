@@ -104,8 +104,7 @@ class TestEncodeCorpusYieldsTuples:
         cb = build_codebook(trie)
         results = list(encode_corpus(config, cb))
         assert len(results) > 0
-        for page, line, content, open_punc, close_punc, codes in results:
-            assert isinstance(page, int)
+        for line, content, open_punc, close_punc, codes in results:
             assert isinstance(line, int)
             assert isinstance(content, str)
             assert isinstance(open_punc, str)
@@ -121,29 +120,28 @@ class TestEncodeCorpusLineNumbers:
         trie = build_corpus_trie(config)
         cb = build_codebook(trie)
         results = list(encode_corpus(config, cb))
-        lines = [(page, line) for page, line, *_ in results]
-        # All on page 0; one segment per line
-        assert lines == [(0, 0), (0, 1), (0, 2)]
+        lines = [line for line, *_ in results]
+        assert lines == [0, 1, 2]
 
-    def test_multi_page_resets_line(self, tmp_path):
+    def test_lines_continuous_across_pages(self, tmp_path):
         xx = ["first", "second"]
         archive = _make_archive(tmp_path, xx, xx)
         config = CorpusConfig(archive=archive, lang="xx", page_size=1)
         trie = build_corpus_trie(config)
         cb = build_codebook(trie)
         results = list(encode_corpus(config, cb))
-        lines = [(page, line) for page, line, *_ in results]
-        assert lines == [(0, 0), (1, 0)]
+        lines = [line for line, *_ in results]
+        assert lines == [0, 1]
 
-    def test_page_number_from_enumerate(self, tmp_path):
+    def test_global_line_count_across_pages(self, tmp_path):
         xx = [f"line{i}" for i in range(6)]
         archive = _make_archive(tmp_path, xx, xx)
         config = CorpusConfig(archive=archive, lang="xx", page_size=2)
         trie = build_corpus_trie(config)
         cb = build_codebook(trie)
         results = list(encode_corpus(config, cb))
-        pages = [page for page, *_ in results]
-        assert pages == [0, 0, 1, 1, 2, 2]
+        lines = [line for line, *_ in results]
+        assert lines == [0, 1, 2, 3, 4, 5]
 
 
 class TestEncodeCorpusPunctuation:
@@ -154,7 +152,7 @@ class TestEncodeCorpusPunctuation:
         trie = build_corpus_trie(config)
         cb = build_codebook(trie)
         results = list(encode_corpus(config, cb))
-        close_puncs = [close_punc for _, _, _, _, close_punc, _ in results]
+        close_puncs = [close_punc for _, _, _, close_punc, _ in results]
         # At least the last segment should have punctuation (period + newline)
         assert any(cp != "" for cp in close_puncs)
 
@@ -166,7 +164,7 @@ class TestEncodeCorpusPunctuation:
         trie = build_corpus_trie(config)
         cb = build_codebook(trie)
         results = list(encode_corpus(config, cb))
-        open_puncs = [open_punc for _, _, _, open_punc, _, _ in results]
+        open_puncs = [open_punc for _, _, open_punc, _, _ in results]
         assert any(op != "" for op in open_puncs)
 
 
@@ -245,7 +243,7 @@ class TestTransitionMatrixTwoCode:
         trie = build_corpus_trie(config)
         cb = build_codebook(trie)
         # Encode to find the actual codes
-        codes = list(encode_corpus(config, cb))[0][5]
+        codes = list(encode_corpus(config, cb))[0][4]
         assert len(codes) == 2
         matrix = build_transition_matrix(config, cb)
         assert matrix[codes[0], codes[1]] == 1
@@ -303,7 +301,7 @@ class TestTransitionMatrixSelfTransition:
         from langstats.trie.pruning import prune
         pruned = prune(trie, 0.99)
         cb = build_codebook(pruned)
-        codes = list(encode_corpus(config, cb))[0][5]
+        codes = list(encode_corpus(config, cb))[0][4]
         # Verify encoding is [a, a, a] (3 single-char codes)
         assert len(codes) == 3
         assert codes[0] == codes[1] == codes[2]

@@ -1,4 +1,3 @@
-import logging
 import sqlite3
 import zipfile
 
@@ -48,16 +47,15 @@ class TestSchemaCreation:
     def test_datasets_row(self, tmp_path):
         db_path = _connect(tmp_path)
         archive = _make_archive(tmp_path, CORPUS, CORPUS)
-        load_dataset(archive, "xx", db_path, page_size=500)
+        load_dataset(archive, "xx", db_path)
         con = sqlite3.connect(db_path)
         row = con.execute(
-            "SELECT archive, lang, page_size, loaded_at FROM datasets"
+            "SELECT archive, lang, loaded_at FROM datasets"
         ).fetchone()
         assert row is not None
         assert row[0] == "en-xx.txt"
         assert row[1] == "xx"
-        assert row[2] == 500
-        assert row[3] is not None  # timestamp
+        assert row[2] is not None  # timestamp
 
 
 # -- Trie node persistence --------------------------------------------------
@@ -148,17 +146,16 @@ class TestPostingsAndSegments:
         )}
         assert posting_codes <= valid_codes
 
-    def test_segments_have_page_and_line(self, tmp_path):
+    def test_segments_have_line(self, tmp_path):
         db_path = _connect(tmp_path)
         archive = _make_archive(tmp_path, CORPUS, CORPUS)
         load_dataset(archive, "xx", db_path, prune_threshold=0.0)
         con = sqlite3.connect(db_path)
         rows = con.execute(
-            "SELECT page, line FROM segments WHERE dataset_id=1"
+            "SELECT line FROM segments WHERE dataset_id=1"
         ).fetchall()
         assert len(rows) > 0
-        for page, line in rows:
-            assert page >= 0
+        for (line,) in rows:
             assert line >= 0
 
     def test_segments_have_punctuation(self, tmp_path):
@@ -234,50 +231,3 @@ class TestMultipleLanguages:
         con = sqlite3.connect(db_path)
         langs = [r[0] for r in con.execute("SELECT lang FROM datasets")]
         assert langs == ["xx"]
-
-
-# -- Page-size reconciliation ------------------------------------------------
-
-class TestPageSizeReconciliation:
-    def test_second_lang_inherits_page_size(self, tmp_path):
-        db_path = _connect(tmp_path)
-        archive = _make_archive(tmp_path, CORPUS, CORPUS)
-        load_dataset(archive, "en", db_path, page_size=500)
-        load_dataset(archive, "xx", db_path, page_size=999)
-        con = sqlite3.connect(db_path)
-        rows = con.execute(
-            "SELECT lang, page_size FROM datasets ORDER BY id"
-        ).fetchall()
-        assert rows[0] == ("en", 500)
-        assert rows[1] == ("xx", 500)  # reconciled to first
-
-    def test_same_page_size_no_warning(self, tmp_path, caplog):
-        db_path = _connect(tmp_path)
-        archive = _make_archive(tmp_path, CORPUS, CORPUS)
-        load_dataset(archive, "en", db_path, page_size=500)
-        with caplog.at_level(logging.WARNING):
-            load_dataset(archive, "xx", db_path, page_size=500)
-        assert "page_size" not in caplog.text
-
-    def test_different_page_size_warns(self, tmp_path, caplog):
-        db_path = _connect(tmp_path)
-        archive = _make_archive(tmp_path, CORPUS, CORPUS)
-        load_dataset(archive, "en", db_path, page_size=500)
-        with caplog.at_level(logging.WARNING):
-            load_dataset(archive, "xx", db_path, page_size=999)
-        assert "page_size" in caplog.text
-
-    def test_force_reload_does_not_match_own_row(self, tmp_path):
-        """Regression: reconciliation must ignore the row for this language,
-        otherwise force-reloading the sole language with a new page_size is
-        silently blocked by its own stale row."""
-        db_path = _connect(tmp_path)
-        archive = _make_archive(tmp_path, CORPUS, CORPUS)
-        # Only one language loaded — no sibling to constrain page_size
-        load_dataset(archive, "xx", db_path, page_size=500)
-        load_dataset(archive, "xx", db_path, page_size=999, force=True)
-        con = sqlite3.connect(db_path)
-        row = con.execute(
-            "SELECT page_size FROM datasets WHERE archive='en-xx.txt' AND lang='xx'"
-        ).fetchone()
-        assert row[0] == 999  # should adopt the new value, not the stale 500

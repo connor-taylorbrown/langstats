@@ -7,6 +7,8 @@ from flask_cors import CORS
 from flask_swagger_ui import get_swaggerui_blueprint
 
 from langstats.api.encode import handle_encode, setup_dataset
+from langstats.api.pair import handle_pair
+from langstats.api.search import handle_search
 
 load_dotenv()
 
@@ -96,5 +98,53 @@ def create_app():
                 for c in result.continuations
             ],
         })
+
+    @app.get("/search")
+    def search():
+        dataset = request.args.get("dataset")
+        lang = request.args.get("lang")
+        codes_param = request.args.get("codes")
+
+        if dataset is None or lang is None or codes_param is None:
+            return jsonify({"error": "missing required parameter"}), 400
+
+        entry = _get_dataset(dataset, lang)
+        if entry is None:
+            return jsonify({"error": "dataset not found"}), 404
+
+        dataset_id = entry[0]
+
+        try:
+            codes = [int(c) for c in codes_param.split(",")]
+        except ValueError:
+            return jsonify({"error": "codes must be comma-separated integers"}), 400
+
+        limit = request.args.get("limit", 50, type=int)
+        offset = request.args.get("offset", 0, type=int)
+
+        result = handle_search(
+            con, dataset_id, codes=codes, limit=limit, offset=offset,
+        )
+        return jsonify(result)
+
+    # codebook cache shared across /pair requests
+    _pair_codebooks = {}
+
+    @app.get("/pair")
+    def pair():
+        dataset = request.args.get("dataset")
+        line = request.args.get("line", type=int)
+
+        if dataset is None or line is None:
+            return jsonify({"error": "missing required parameter"}), 400
+
+        result = handle_pair(
+            con, dataset=dataset, line=line, codebooks=_pair_codebooks,
+        )
+
+        if result["error"] is not None:
+            return jsonify({"error": result["error"]}), result["status"]
+
+        return jsonify(result["data"])
 
     return app

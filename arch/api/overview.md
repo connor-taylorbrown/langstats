@@ -2,22 +2,24 @@
 
 ## Overview
 
-A read-only REST API backed by SQLite, providing two endpoints:
+A read-only REST API backed by SQLite, providing three endpoints:
 
 1. **`/encode`** — incremental suffix encoding against a dataset codebook
 2. **`/search`** — term intersection over an inverted index of segments
+3. **`/pair`** — fetch a translation pair of segmented, encoded lines
 
 All write operations happen offline via loader scripts that process archives
 into the database.
 
 ## Terminology
 
-| API term       | Search-engine term       | Description |
-|---------------|--------------------------|-------------|
-| codebook      | dictionary / lexicon     | Map of codepoints (integer codes) to suffixes for a dataset+language |
-| encode        | **search-as-you-type** (incremental) | LZW-style suffix walk: buffer extends character by character; on each keystroke, one O(1) dict lookup determines whether the current code extends or commits |
-| inverted index | inverted index (postings list) | Map from each codepoint to the set of segment IDs containing it |
-| query terms   | codepoints               | Integer codes from the codebook |
+| API term        | Search-engine term       | Description |
+|-----------------|--------------------------|-------------|
+| codebook        | dictionary / lexicon     | Map of codepoints (integer codes) to suffixes for a dataset+language |
+| encode          | **search-as-you-type** (incremental) | LZW-style suffix walk: buffer extends character by character; on each keystroke, one O(1) dict lookup determines whether the current code extends or commits |
+| inverted index  | inverted index (postings list) | Map from each codepoint to the set of segment IDs containing it |
+| query terms     | codepoints               | Integer codes from the codebook |
+| translation pair | bitext alignment        | Two lines at the same global line number across languages in a parallel corpus |
 
 ## Database schema
 
@@ -53,13 +55,21 @@ CREATE TABLE postings (
     PRIMARY KEY (dataset_id, code, segment_id)
 );
 
--- Segment content for result display
+-- Segment content and line mapping
+-- Also serves as a one-to-many mapping from (dataset, line) to segments.
+-- A translation pair shares a global line number across datasets for the
+-- same archive — no page alignment required.
 CREATE TABLE segments (
     dataset_id  INTEGER NOT NULL REFERENCES datasets(id),
     segment_id  INTEGER NOT NULL,
+    line        INTEGER NOT NULL,   -- global corpus line (0-indexed)
     content     TEXT NOT NULL,
+    open_punc   TEXT NOT NULL DEFAULT '',
+    close_punc  TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (dataset_id, segment_id)
 );
+
+CREATE INDEX ix_segments_line ON segments(dataset_id, line);
 ```
 
 ## Endpoint specifications
@@ -296,11 +306,15 @@ Intersection search over the inverted index.
 {
   "total": 142,
   "segments": [
-    {"segment_id": 8012, "content": "the quick brown fox"},
-    {"segment_id": 9301, "content": "the question remained"}
+    {"segment_id": 8012, "line": 12, "content": "the quick brown fox"},
+    {"segment_id": 9301, "line": 301, "content": "the question remained"}
   ]
 }
 ```
+
+- `line` is a global corpus line number identifying the translation pair
+  this segment belongs to. The client passes it to `/pair` to fetch both
+  languages.
 
 All provided codes must appear in a segment for it to be included (AND
 semantics).
@@ -320,7 +334,7 @@ HAVING COUNT(DISTINCT p.code) = :N
  LIMIT :limit OFFSET :offset;
 
 -- Fetch content for matched segments
-SELECT segment_id, content
+SELECT segment_id, line, content
   FROM segments
  WHERE dataset_id = :dataset_id
    AND segment_id IN (:matched_ids);
@@ -335,3 +349,123 @@ SELECT COUNT(*) FROM (
     HAVING COUNT(DISTINCT p.code) = :N
 );
 ```
+
+---
+
+### GET /pair
+
+Fetch a translation pair: for a given (archive, line), return the
+segmented and encoded line for every language loaded from that archive.
+
+Each archive is a parallel corpus. Line numbers are global (0-indexed,
+corpus-wide), so a single integer uniquely identifies a translation pair
+regardless of page size. The segments table already contains the segmented
+content; encoding is performed on the fly via `encode_segment` against each
+language's codebook. This is O(n) in segment length per codebook lookup —
+cheap enough to skip caching given the high cardinality of the line set.
+
+**Parameters:**
+
+| Param    | Type    | Required | Description |
+|----------|---------|----------|-------------|
+| dataset  | string  | yes      | Archive stem, e.g. `en-he.txt` |
+| line     | integer | yes      | Global line number (0-indexed) |
+
+**Response:**
+
+```json
+{
+  "en": {
+    "segments": [
+      {
+        "content": "the quick brown fox",
+        "open_punc": "",
+        "close_punc": ".\n",
+        "codes": [12, 7, 3, 44]
+      }
+    ]
+  },
+  "he": {
+    "segments": [
+      {
+        "content": "השועל החום המהיר",
+        "open_punc": "",
+        "close_punc": ".\n",
+        "codes": [5, 22, 8, 31]
+      }
+    ]
+  }
+}
+```
+
+Each key is a language code. Each segment includes:
+
+- `content`: the inner text (punctuation stripped), as stored
+- `open_punc`, `close_punc`: the opening and closing punctuation cribbed
+  from the segmenter
+- `codes`: the result of `encode_segment(content, codebook)` — an O(n)
+  greedy suffix walk against the language's codebook
+
+A language appears in the response only if it has been loaded for this
+archive. If no segments exist for the given line in a loaded language,
+that language's `segments` list is empty.
+
+**SQL queries:**
+
+```sql
+-- 1. Find all datasets for this archive
+SELECT id, lang FROM datasets WHERE archive = :dataset;
+
+-- 2. For each dataset, fetch segments for this line
+--    (ix_segments_line index: point query)
+SELECT content, open_punc, close_punc
+  FROM segments
+ WHERE dataset_id = :dataset_id
+   AND line = :line
+ ORDER BY segment_id;
+```
+
+Encoding is applied in the application layer after the query, using the
+codebook already cached at startup:
+
+```
+for each (dataset_id, lang) in datasets:
+    codebook = codebooks[dataset_id]
+    rows = db.query(segments_query, dataset_id, line)
+    segments = []
+    for content, open_punc, close_punc in rows:
+        codes = encode_segment(content, codebook)
+        segments.append({content, open_punc, close_punc, codes})
+    response[lang] = {segments}
+```
+
+---
+
+## Test plan
+
+### /search
+
+| # | Case | Setup | Assert |
+|---|------|-------|--------|
+| 1 | **Response includes line** | Load a corpus, search for a code known to match | Each result object has an integer `line` field |
+| 2 | **Line values are correct** | Load corpus with known content; search for a code unique to a specific line | Returned `line` matches the expected global position of that content |
+| 3 | **AND semantics preserved** | Search with two codes that co-occur in one segment but not another | Only the co-occurring segment is returned |
+| 4 | **Pagination** | Search producing >1 result with `limit=1` | First page returns 1 result; `offset=1` returns the next; `total` reflects the full count |
+| 5 | **No matches** | Search for a code that exists in the codebook but has no postings | `total` is 0, `segments` is empty |
+| 6 | **Missing required params** | Omit `dataset`, `lang`, or `codes` | 400 with descriptive error |
+| 7 | **Unknown dataset/lang** | Valid params but non-existent dataset | 404 |
+
+### /pair
+
+| # | Case | Setup | Assert |
+|---|------|-------|--------|
+| 1 | **Both languages returned** | Load both languages from an archive; request a line with content in both | Response has keys for both language codes; each contains non-empty `segments` |
+| 2 | **Segments are correctly ordered** | Line with multiple segments (e.g. comma-separated clauses) | Segments appear in `segment_id` order; concatenating `open_punc + content + close_punc` reconstructs the original line |
+| 3 | **Encoding is valid** | Request a pair | Every code in each segment's `codes` is either `UNKNOWN_CODE` or present in that language's codebook |
+| 4 | **Encoding is correct** | Load a small corpus where codebook and encoding are manually verifiable | `codes` match `encode_segment(content, codebook)` for each segment |
+| 5 | **Punctuation round-trip** | Line with opening and closing punctuation (e.g. `\u201cHello!\u201d`) | `open_punc` and `close_punc` are non-empty and correct |
+| 6 | **Single language loaded** | Load only one language from an archive; request a pair | Response contains only that language's key |
+| 7 | **Non-existent line** | Request a line beyond the corpus | Response has language keys but each with empty `segments` |
+| 8 | **Unknown archive** | Request with a dataset that has no loaded languages | 404 |
+| 9 | **Missing required params** | Omit `dataset` or `line` | 400 with descriptive error |
+| 10 | **Asymmetric segmentation** | Two languages where the same line produces different segment counts | Both languages returned correctly; segment counts differ |

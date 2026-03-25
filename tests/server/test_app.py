@@ -104,3 +104,136 @@ class TestEncodeContentType:
     def test_content_type_json(self, client):
         resp = client.get("/encode?dataset=en-xx.txt&lang=xx&input=th")
         assert resp.content_type.startswith("application/json")
+
+
+class TestSearchMissingParams:
+    """Test 6: Omit dataset, lang, or codes returns 400."""
+
+    def test_missing_dataset(self, client):
+        resp = client.get("/search?lang=xx&codes=1")
+        assert resp.status_code == 400
+
+    def test_missing_lang(self, client):
+        resp = client.get("/search?dataset=en-xx.txt&codes=1")
+        assert resp.status_code == 400
+
+    def test_missing_codes(self, client):
+        resp = client.get("/search?dataset=en-xx.txt&lang=xx")
+        assert resp.status_code == 400
+
+
+class TestSearchUnknownDataset:
+    """Test 7: Non-existent dataset returns 404."""
+
+    def test_unknown_dataset(self, client):
+        resp = client.get("/search?dataset=nonexistent&lang=xx&codes=1")
+        assert resp.status_code == 404
+
+    def test_unknown_lang(self, client):
+        resp = client.get("/search?dataset=en-xx.txt&lang=zz&codes=1")
+        assert resp.status_code == 404
+
+
+class TestSearchHappyPath:
+    """Integration: /search returns expected structure."""
+
+    def test_returns_200_with_total_and_segments(self, client):
+        resp = client.get("/search?dataset=en-xx.txt&lang=xx&codes=1")
+        assert resp.status_code == 200
+        data = resp.get_json()
+        assert "total" in data
+        assert "segments" in data
+        assert isinstance(data["total"], int)
+        assert isinstance(data["segments"], list)
+
+    def test_segments_have_line_and_content(self, client):
+        # Use a code that likely exists (code 1 is the first assigned code)
+        resp = client.get("/search?dataset=en-xx.txt&lang=xx&codes=1")
+        data = resp.get_json()
+        for seg in data["segments"]:
+            assert "segment_id" in seg
+            assert "line" in seg
+            assert "content" in seg
+            assert isinstance(seg["line"], int)
+
+    def test_content_type_json(self, client):
+        resp = client.get("/search?dataset=en-xx.txt&lang=xx&codes=1")
+        assert resp.content_type.startswith("application/json")
+
+
+# ---------------------------------------------------------------------------
+# /pair integration tests
+# ---------------------------------------------------------------------------
+
+CORPUS_XX = [
+    "le chat assis sur le tapis.",
+    "le chien assis sur la buche.",
+    "le chat et le chien.",
+]
+
+
+@pytest.fixture()
+def pair_client(tmp_path, monkeypatch):
+    """Client with both en and xx loaded for the same archive."""
+    db_path = str(tmp_path / "test.db")
+    archive = _make_archive(tmp_path, CORPUS, CORPUS_XX)
+    load_dataset(archive, "en", db_path, prune_threshold=0.0)
+    load_dataset(archive, "xx", db_path, prune_threshold=0.0)
+
+    monkeypatch.setenv("DB_PATH", db_path)
+    monkeypatch.setenv("LRU_CACHE_MAXSIZE", "64")
+
+    from server.app import create_app
+
+    app = create_app()
+    app.config["TESTING"] = True
+    with app.test_client() as c:
+        yield c
+
+
+class TestPairHappyPath:
+    def test_returns_200(self, pair_client):
+        resp = pair_client.get("/pair?dataset=en-xx.txt&line=0")
+        assert resp.status_code == 200
+
+    def test_both_languages_present(self, pair_client):
+        resp = pair_client.get("/pair?dataset=en-xx.txt&line=0")
+        data = resp.get_json()
+        assert "en" in data
+        assert "xx" in data
+
+    def test_segments_have_expected_keys(self, pair_client):
+        resp = pair_client.get("/pair?dataset=en-xx.txt&line=0")
+        data = resp.get_json()
+        for lang_key in ("en", "xx"):
+            for seg in data[lang_key]["segments"]:
+                assert "content" in seg
+                assert "open_punc" in seg
+                assert "close_punc" in seg
+                assert "codes" in seg
+                assert isinstance(seg["codes"], list)
+
+    def test_content_type_json(self, pair_client):
+        resp = pair_client.get("/pair?dataset=en-xx.txt&line=0")
+        assert resp.content_type.startswith("application/json")
+
+
+class TestPairEdgeCases:
+    def test_missing_dataset(self, pair_client):
+        resp = pair_client.get("/pair?line=0")
+        assert resp.status_code == 400
+
+    def test_missing_line(self, pair_client):
+        resp = pair_client.get("/pair?dataset=en-xx.txt")
+        assert resp.status_code == 400
+
+    def test_unknown_archive(self, pair_client):
+        resp = pair_client.get("/pair?dataset=nonexistent&line=0")
+        assert resp.status_code == 404
+
+    def test_nonexistent_line(self, pair_client):
+        resp = pair_client.get("/pair?dataset=en-xx.txt&line=99999")
+        assert resp.status_code == 200
+        data = resp.get_json()
+        assert data["en"]["segments"] == []
+        assert data["xx"]["segments"] == []

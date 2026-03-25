@@ -5,11 +5,11 @@ Read `README.md` for codebase structure, API docs, and examples.
 ## Commands
 
 ```
-python3 -m pytest tests/ -v          # run tests
-python3 -m pytest tests/ -v -W error # run tests, warnings as errors
+./venv/bin/python -m pytest tests/ -v          # run tests
+./venv/bin/python -m pytest tests/ -v -W error # run tests, warnings as errors
 ```
 
-Use `python3 -m` (not bare `python3 script.py`) so imports resolve correctly.
+Use `./venv/bin/python -m` (not bare `python3 script.py`) so imports resolve correctly and all dependencies are available.
 
 ## Dependencies
 

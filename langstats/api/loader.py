@@ -15,7 +15,6 @@ CREATE TABLE IF NOT EXISTS datasets (
     id          INTEGER PRIMARY KEY,
     archive     TEXT NOT NULL,
     lang        TEXT NOT NULL,
-    page_size   INTEGER NOT NULL,
     loaded_at   TEXT NOT NULL,
     UNIQUE(archive, lang)
 );
@@ -38,7 +37,6 @@ CREATE TABLE IF NOT EXISTS postings (
 CREATE TABLE IF NOT EXISTS segments (
     dataset_id  INTEGER NOT NULL REFERENCES datasets(id),
     segment_id  INTEGER NOT NULL,
-    page        INTEGER NOT NULL,
     line        INTEGER NOT NULL,
     content     TEXT NOT NULL,
     open_punc   TEXT NOT NULL DEFAULT '',
@@ -47,7 +45,7 @@ CREATE TABLE IF NOT EXISTS segments (
 );
 
 CREATE INDEX IF NOT EXISTS ix_segments_line
-    ON segments(dataset_id, page, line);
+    ON segments(dataset_id, line);
 """
 
 
@@ -99,21 +97,6 @@ def load_dataset(
         con.close()
         return
 
-    # Reconcile page_size with existing datasets for this archive
-    existing_ps = con.execute(
-        "SELECT page_size FROM datasets WHERE archive=? AND lang!=? LIMIT 1",
-        (archive, lang),
-    ).fetchone()
-    if existing_ps is not None:
-        stored_page_size = existing_ps[0]
-        if stored_page_size != page_size:
-            log.warning(
-                "page_size=%d requested but archive %s already loaded with "
-                "page_size=%d; using %d for consistent line numbering",
-                page_size, archive, stored_page_size, stored_page_size,
-            )
-            page_size = stored_page_size
-
     log.info("building corpus trie: archive=%s lang=%s page_size=%d cutoff=%s",
              archive_path, lang, page_size, cutoff)
     corpus = CorpusConfig(
@@ -141,15 +124,13 @@ def load_dataset(
         con.execute("DELETE FROM postings WHERE dataset_id=?", (dataset_id,))
         con.execute("DELETE FROM segments WHERE dataset_id=?", (dataset_id,))
         con.execute(
-            "UPDATE datasets SET page_size=?, loaded_at=? WHERE id=?",
-            (page_size, now, dataset_id),
+            "UPDATE datasets SET loaded_at=? WHERE id=?", (now, dataset_id)
         )
     else:
         log.info("inserting new dataset row: %s/%s", archive, lang)
         cur = con.execute(
-            "INSERT INTO datasets (archive, lang, page_size, loaded_at)"
-            " VALUES (?, ?, ?, ?)",
-            (archive, lang, page_size, now),
+            "INSERT INTO datasets (archive, lang, loaded_at) VALUES (?, ?, ?)",
+            (archive, lang, now),
         )
         dataset_id = cur.lastrowid
         log.info("assigned dataset_id=%d", dataset_id)
@@ -161,16 +142,16 @@ def load_dataset(
     log.info("persisted %d trie nodes", node_count)
 
     segment_id = 0
-    for page, line, content, open_punc, close_punc, codes in encode_corpus(
+    for line, content, open_punc, close_punc, codes in encode_corpus(
         corpus, codebook
     ):
         if not content:
             continue
         con.execute(
             "INSERT INTO segments"
-            " (dataset_id, segment_id, page, line, content, open_punc, close_punc)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (dataset_id, segment_id, page, line, content, open_punc, close_punc),
+            " (dataset_id, segment_id, line, content, open_punc, close_punc)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (dataset_id, segment_id, line, content, open_punc, close_punc),
         )
         for code in set(codes):
             con.execute(
