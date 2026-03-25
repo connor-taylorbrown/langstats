@@ -96,7 +96,7 @@ class TestAccumulatesAcrossPages:
 
 
 class TestEncodeCorpusYieldsTuples:
-    def test_yields_content_codes_pairs(self, tmp_path):
+    def test_yields_segment_tuples(self, tmp_path):
         xx = ["Hello.", "World."]
         archive = _make_archive(tmp_path, xx, xx)
         config = CorpusConfig(archive=archive, lang="xx", page_size=100)
@@ -104,9 +104,70 @@ class TestEncodeCorpusYieldsTuples:
         cb = build_codebook(trie)
         results = list(encode_corpus(config, cb))
         assert len(results) > 0
-        for content, codes in results:
+        for page, line, content, open_punc, close_punc, codes in results:
+            assert isinstance(page, int)
+            assert isinstance(line, int)
             assert isinstance(content, str)
+            assert isinstance(open_punc, str)
+            assert isinstance(close_punc, str)
             assert isinstance(codes, list)
+
+
+class TestEncodeCorpusLineNumbers:
+    def test_lines_increment_per_newline(self, tmp_path):
+        xx = ["alpha", "beta", "gamma"]
+        archive = _make_archive(tmp_path, xx, xx)
+        config = CorpusConfig(archive=archive, lang="xx", page_size=100)
+        trie = build_corpus_trie(config)
+        cb = build_codebook(trie)
+        results = list(encode_corpus(config, cb))
+        lines = [(page, line) for page, line, *_ in results]
+        # All on page 0; one segment per line
+        assert lines == [(0, 0), (0, 1), (0, 2)]
+
+    def test_multi_page_resets_line(self, tmp_path):
+        xx = ["first", "second"]
+        archive = _make_archive(tmp_path, xx, xx)
+        config = CorpusConfig(archive=archive, lang="xx", page_size=1)
+        trie = build_corpus_trie(config)
+        cb = build_codebook(trie)
+        results = list(encode_corpus(config, cb))
+        lines = [(page, line) for page, line, *_ in results]
+        assert lines == [(0, 0), (1, 0)]
+
+    def test_page_number_from_enumerate(self, tmp_path):
+        xx = [f"line{i}" for i in range(6)]
+        archive = _make_archive(tmp_path, xx, xx)
+        config = CorpusConfig(archive=archive, lang="xx", page_size=2)
+        trie = build_corpus_trie(config)
+        cb = build_codebook(trie)
+        results = list(encode_corpus(config, cb))
+        pages = [page for page, *_ in results]
+        assert pages == [0, 0, 1, 1, 2, 2]
+
+
+class TestEncodeCorpusPunctuation:
+    def test_captures_closing_punctuation(self, tmp_path):
+        xx = ["Hello, world."]
+        archive = _make_archive(tmp_path, xx, xx)
+        config = CorpusConfig(archive=archive, lang="xx", page_size=100)
+        trie = build_corpus_trie(config)
+        cb = build_codebook(trie)
+        results = list(encode_corpus(config, cb))
+        close_puncs = [close_punc for _, _, _, _, close_punc, _ in results]
+        # At least the last segment should have punctuation (period + newline)
+        assert any(cp != "" for cp in close_puncs)
+
+    def test_opening_punctuation(self, tmp_path):
+        # Left double quotation mark is an opening rule
+        xx = ['\u201cHello\u201d']
+        archive = _make_archive(tmp_path, xx, xx)
+        config = CorpusConfig(archive=archive, lang="xx", page_size=100)
+        trie = build_corpus_trie(config)
+        cb = build_codebook(trie)
+        results = list(encode_corpus(config, cb))
+        open_puncs = [open_punc for _, _, _, open_punc, _, _ in results]
+        assert any(op != "" for op in open_puncs)
 
 
 class TestEncodeCorpusCodesValid:
@@ -117,7 +178,7 @@ class TestEncodeCorpusCodesValid:
         trie = build_corpus_trie(config)
         cb = build_codebook(trie)
         max_code = (1 << cb.width) - 1
-        for content, codes in encode_corpus(config, cb):
+        for *_, codes in encode_corpus(config, cb):
             for code in codes:
                 assert 0 <= code <= max_code
 
@@ -184,7 +245,7 @@ class TestTransitionMatrixTwoCode:
         trie = build_corpus_trie(config)
         cb = build_codebook(trie)
         # Encode to find the actual codes
-        codes = list(encode_corpus(config, cb))[0][1]
+        codes = list(encode_corpus(config, cb))[0][5]
         assert len(codes) == 2
         matrix = build_transition_matrix(config, cb)
         assert matrix[codes[0], codes[1]] == 1
@@ -219,7 +280,7 @@ class TestTransitionMatrixNoCrossSegment:
         config = CorpusConfig(archive=archive, lang="xx", page_size=100)
         trie = build_corpus_trie(config)
         cb = build_codebook(trie)
-        all_codes = [codes for _, codes in encode_corpus(config, cb)]
+        all_codes = [codes for *_, codes in encode_corpus(config, cb)]
         seg1_last = all_codes[0][-1]
         seg2_first = all_codes[1][0]
         matrix = build_transition_matrix(config, cb)
@@ -242,7 +303,7 @@ class TestTransitionMatrixSelfTransition:
         from langstats.trie.pruning import prune
         pruned = prune(trie, 0.99)
         cb = build_codebook(pruned)
-        codes = list(encode_corpus(config, cb))[0][1]
+        codes = list(encode_corpus(config, cb))[0][5]
         # Verify encoding is [a, a, a] (3 single-char codes)
         assert len(codes) == 3
         assert codes[0] == codes[1] == codes[2]
