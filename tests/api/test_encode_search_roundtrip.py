@@ -1,7 +1,9 @@
 import sqlite3
 import zipfile
 
-from langstats.api.encode import handle_encode, setup_dataset
+from langstats.api.encode import handle_encode
+from langstats.api.dataset import Dataset
+from langstats.api.store import SqliteStore
 from langstats.api.loader import load_dataset
 from langstats.api.search import handle_search
 from langstats.trie.encoding import UNKNOWN_CODE
@@ -29,15 +31,22 @@ def _setup(tmp_path):
     dataset_id = con.execute(
         "SELECT id FROM datasets WHERE lang='xx'"
     ).fetchone()[0]
-    codebook, get_continuations = setup_dataset(con, dataset_id)
-    return con, dataset_id, codebook, get_continuations
+    store = SqliteStore(con)
+    ds = Dataset(
+        dataset_id=dataset_id,
+        codebook_fn=store.codebook,
+        continuations_fn=store.continuations,
+        clusters_fn=store.clusters,
+        neighbors_fn=store.neighbors,
+        segments_fn=store.segments,
+    )
+    return con, dataset_id, ds
 
 
 class TestEncodeSearchRoundTrip:
     def test_encode_then_search_finds_segment(self, tmp_path):
-        con, dataset_id, codebook, get_cont = _setup(tmp_path)
+        con, dataset_id, ds = _setup(tmp_path)
 
-        # Pick a segment that exists in the DB
         seg = con.execute(
             "SELECT content FROM segments WHERE dataset_id=? LIMIT 1",
             (dataset_id,),
@@ -45,9 +54,7 @@ class TestEncodeSearchRoundTrip:
         assert seg is not None
         content = seg[0]
 
-        result = handle_encode(
-            content, codebook, get_cont, dataset_id=dataset_id,
-        )
+        result = handle_encode(content, ds)
         codes = [c.code for c in result.committed]
         if result.buffer is not None:
             codes.append(result.buffer.code)
@@ -59,9 +66,8 @@ class TestEncodeSearchRoundTrip:
         assert content in found_contents
 
     def test_encode_unique_segment_returns_only_that_line(self, tmp_path):
-        con, dataset_id, codebook, get_cont = _setup(tmp_path)
+        con, dataset_id, ds = _setup(tmp_path)
 
-        # "mat" only appears on line 0
         seg = con.execute(
             "SELECT content, line FROM segments"
             " WHERE dataset_id=? AND content LIKE '%mat%'",
@@ -70,9 +76,7 @@ class TestEncodeSearchRoundTrip:
         assert seg is not None
         content, expected_line = seg
 
-        result = handle_encode(
-            content, codebook, get_cont, dataset_id=dataset_id,
-        )
+        result = handle_encode(content, ds)
         codes = [c.code for c in result.committed]
         if result.buffer is not None:
             codes.append(result.buffer.code)
@@ -83,9 +87,8 @@ class TestEncodeSearchRoundTrip:
         assert lines == {expected_line}
 
     def test_encode_shared_text_returns_all_matching_lines(self, tmp_path):
-        con, dataset_id, codebook, get_cont = _setup(tmp_path)
+        con, dataset_id, ds = _setup(tmp_path)
 
-        # "the" appears on all three lines; find segments containing it
         rows = con.execute(
             "SELECT DISTINCT line FROM segments"
             " WHERE dataset_id=? AND content LIKE '%the %'",
@@ -94,9 +97,7 @@ class TestEncodeSearchRoundTrip:
         expected_lines = {r[0] for r in rows}
         assert len(expected_lines) > 1
 
-        result = handle_encode(
-            "the ", codebook, get_cont, dataset_id=dataset_id,
-        )
+        result = handle_encode("the ", ds)
         codes = [c.code for c in result.committed]
         if result.buffer is not None:
             codes.append(result.buffer.code)
@@ -107,7 +108,7 @@ class TestEncodeSearchRoundTrip:
         assert expected_lines <= found_lines
 
     def test_unknown_code_not_in_postings(self, tmp_path):
-        con, dataset_id, codebook, get_cont = _setup(tmp_path)
+        con, dataset_id, ds = _setup(tmp_path)
 
         posting_codes = {r[0] for r in con.execute(
             "SELECT DISTINCT code FROM postings WHERE dataset_id=?",

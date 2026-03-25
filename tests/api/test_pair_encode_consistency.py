@@ -1,7 +1,9 @@
 import sqlite3
 import zipfile
 
-from langstats.api.encode import handle_encode, setup_dataset
+from langstats.api.encode import handle_encode
+from langstats.api.dataset import Dataset
+from langstats.api.store import SqliteStore
 from langstats.api.loader import load_dataset
 from langstats.api.pair import handle_pair
 from langstats.trie.encoding import UNKNOWN_CODE
@@ -43,19 +45,25 @@ class TestPairEncodeConsistency:
         pair_result = handle_pair(con, dataset="en-xx.txt", line=0)
         assert pair_result["status"] == 200
 
+        store = SqliteStore(con)
+
         for lang in ("en", "xx"):
             ds_row = con.execute(
                 "SELECT id FROM datasets WHERE archive='en-xx.txt' AND lang=?",
                 (lang,),
             ).fetchone()
             dataset_id = ds_row[0]
-            codebook, get_cont = setup_dataset(con, dataset_id)
+            ds = Dataset(
+                dataset_id=dataset_id,
+                codebook_fn=store.codebook,
+                continuations_fn=store.continuations,
+                clusters_fn=store.clusters,
+                neighbors_fn=store.neighbors,
+                segments_fn=store.segments,
+            )
 
             for seg in pair_result["data"][lang]["segments"]:
-                enc = handle_encode(
-                    seg["content"], codebook, get_cont,
-                    dataset_id=dataset_id,
-                )
+                enc = handle_encode(seg["content"], ds)
                 enc_codes = [c.code for c in enc.committed]
                 if enc.buffer is not None:
                     enc_codes.append(enc.buffer.code)
@@ -73,7 +81,6 @@ class TestPairEncodeConsistency:
             ).fetchone()
             dataset_id = ds_row[0]
 
-            # Get segment_ids for this line
             seg_rows = con.execute(
                 "SELECT segment_id, content FROM segments"
                 " WHERE dataset_id=? AND line=0 ORDER BY segment_id",
@@ -84,14 +91,12 @@ class TestPairEncodeConsistency:
             assert len(pair_segs) == len(seg_rows)
 
             for (seg_id, _content), pair_seg in zip(seg_rows, pair_segs):
-                # Codes from postings for this segment
                 posting_codes = {r[0] for r in con.execute(
                     "SELECT code FROM postings"
                     " WHERE dataset_id=? AND segment_id=?",
                     (dataset_id, seg_id),
                 )}
 
-                # Every non-unknown code from /pair should be in postings
                 pair_codes = {c for c in pair_seg["codes"] if c != UNKNOWN_CODE}
                 assert pair_codes <= posting_codes, (
                     f"lang={lang} seg_id={seg_id}: pair codes {pair_codes} "
