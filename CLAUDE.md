@@ -30,3 +30,5 @@ All deps live in `requirements.txt`. When adding a dependency, install into the 
 - Small test archives via `_make_archive(tmp_path, ...)` helper (see `test_corpus.py`)
 - Inline trie construction for unit tests: `trie = SuffixTrie(); trie.insert_segment("...")`
 - Pre-commit runs ruff — fix lint before committing
+- Before adding, removing, or restructuring tests, read `arch/test_overview.md` for a map of existing coverage
+- Red-green TDD: write a failing test first, then write the minimum code to make it pass. Do not write production code without a failing test driving it

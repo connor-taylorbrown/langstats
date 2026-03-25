@@ -28,18 +28,17 @@ def _load_and_query(tmp_path):
     load_dataset(archive, "xx", db_path, prune_threshold=0.0)
     con = sqlite3.connect(db_path)
     rows = con.execute(
-        "SELECT suffix FROM trie_nodes WHERE dataset_id=1 ORDER BY suffix"
+        "SELECT code, suffix FROM codebook WHERE dataset_id=1 ORDER BY code"
     ).fetchall()
     con.close()
     return rows, archive
 
 
 class TestCodebookFromRows:
-    def test_matches_build_codebook_suffixes(self, tmp_path):
+    def test_code_suffix_pairs_match_build_codebook(self, tmp_path):
         rows, archive = _load_and_query(tmp_path)
         cb = build_codebook_from_rows(rows)
 
-        # Build reference from the same trie
         from langstats.analysis.corpus import CorpusConfig
         from langstats.segmentation.segment import segment
 
@@ -52,8 +51,8 @@ class TestCodebookFromRows:
                 trie.insert_segment(content)
         ref = build_codebook(trie)
 
-        # Same set of suffixes
-        assert set(cb.suffix_to_code.keys()) == set(ref.suffix_to_code.keys())
+        assert cb.code_to_suffix == ref.code_to_suffix
+        assert cb.suffix_to_code == ref.suffix_to_code
 
     def test_width_matches(self, tmp_path):
         rows, archive = _load_and_query(tmp_path)
@@ -97,11 +96,26 @@ class TestCodebookFromRows:
 
 
 class TestCodebookOrderInvariant:
-    def test_order_is_lexicographic(self, tmp_path):
-        rows, _ = _load_and_query(tmp_path)
+    def test_order_matches_build_codebook(self, tmp_path):
+        rows, archive = _load_and_query(tmp_path)
         cb = build_codebook_from_rows(rows)
-        suffixes = [cb.code_to_suffix[c] for c in sorted(cb.code_to_suffix)]
-        assert suffixes == sorted(suffixes)
+
+        from langstats.analysis.corpus import CorpusConfig
+        from langstats.segmentation.segment import segment
+
+        config = CorpusConfig(archive=archive, lang="xx", page_size=1000)
+        trie = SuffixTrie()
+        for page_text in config:
+            segs = segment(page_text)
+            for offset, open_len, close_off, length in segs:
+                content = page_text[offset + open_len:offset + close_off]
+                trie.insert_segment(content)
+        ref = build_codebook(trie)
+
+        # Code-to-suffix in code order should match
+        cb_order = [cb.code_to_suffix[c] for c in sorted(cb.code_to_suffix)]
+        ref_order = [ref.code_to_suffix[c] for c in sorted(ref.code_to_suffix)]
+        assert cb_order == ref_order
 
     def test_deterministic_across_loads(self, tmp_path):
         db_path = str(tmp_path / "test.db")
@@ -110,14 +124,14 @@ class TestCodebookOrderInvariant:
         load_dataset(archive, "xx", db_path, prune_threshold=0.0)
         con = sqlite3.connect(db_path)
         rows1 = con.execute(
-            "SELECT suffix FROM trie_nodes WHERE dataset_id=1 ORDER BY suffix"
+            "SELECT code, suffix FROM codebook WHERE dataset_id=1 ORDER BY code"
         ).fetchall()
         con.close()
 
         load_dataset(archive, "xx", db_path, prune_threshold=0.0, force=True)
         con = sqlite3.connect(db_path)
         rows2 = con.execute(
-            "SELECT suffix FROM trie_nodes WHERE dataset_id=1 ORDER BY suffix"
+            "SELECT code, suffix FROM codebook WHERE dataset_id=1 ORDER BY code"
         ).fetchall()
         con.close()
 

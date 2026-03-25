@@ -12,8 +12,9 @@ m is the buffer length (to reach the node) and k is the subtree size.
 The previous design derived the codebook in the loader and stored it flat.
 Continuations required either a linear scan or a pre-built children map —
 neither of which preserved the trie's depth. The revised design persists
-the trie itself; the codebook is derived at startup using existing
-`build_codebook()` functionality.
+the trie itself for continuations, and separately persists the codebook
+produced by the loader so that runtime endpoints use the same code
+assignments that back the `postings` table.
 
 ---
 
@@ -58,30 +59,49 @@ SELECT suffix, visit_count
    AND depth = :buffer_depth + 1;
 ```
 
-### Codebook derivation at startup
+### Codebook: persisted by the loader, not derived at startup
 
-`ORDER BY suffix` produces lexicographic DFS order — the same traversal
-order as `build_codebook`'s sorted-children stack walk. This means codes
-can be assigned with a simple `enumerate` over the query results in O(n),
-with no tree reconstruction required for the codebook itself:
+Earlier versions of this document claimed that `ORDER BY suffix` produces
+the same traversal order as `build_codebook()`'s sorted-children stack
+walk, so that codes could be re-derived from `trie_nodes` with a simple
+`enumerate`. **This was wrong.** The stack-based DFS in `build_codebook()`
+assigns codes to all children of a node inside the `for` loop before
+pushing them onto a LIFO stack, so subtrees are explored in reverse sorted
+order. The result is a depth-interleaved ordering that diverges from
+lexicographic order for any trie deeper than one level. Re-deriving codes
+from `ORDER BY suffix` produced a different `suffix_to_code` mapping,
+causing `/encode` and `/pair` to return codes that did not match the
+`postings` table written by the loader.
+
+The fix: the loader persists its codebook directly.
+
+```sql
+CREATE TABLE codebook (
+    dataset_id  INTEGER NOT NULL REFERENCES datasets(id),
+    code        INTEGER NOT NULL,
+    suffix      TEXT NOT NULL,
+    PRIMARY KEY (dataset_id, code)
+);
+```
+
+At startup the runtime reads the authoritative mapping in O(n):
 
 ```python
 rows = db.query(
-    "SELECT suffix FROM trie_nodes"
-    " WHERE dataset_id = ? ORDER BY suffix", dataset_id
+    "SELECT code, suffix FROM codebook"
+    " WHERE dataset_id = ? ORDER BY code", dataset_id
 )
 
-# O(n): codebook from sorted rows — no tree reconstruction needed
 code_to_suffix = {}
 suffix_to_code = {}
-for i, (suffix,) in enumerate(rows):
-    code = i + 1  # 0 reserved for unknown
+for code, suffix in rows:
     code_to_suffix[code] = suffix
     suffix_to_code[suffix] = code
 ```
 
-No in-memory trie is needed. Continuations (subtree queries) are served
-by a range scan on the same B-tree index, with an LRU cache in front:
+The `trie_nodes` table is **not** used for codebook derivation. It remains
+the backing store for continuations, served by range scans on the B-tree
+index with an LRU cache in front:
 
 ```python
 # Per-request (LRU-cached): all suffixes extending the buffer
@@ -194,7 +214,7 @@ through the subtree. No query at all.
 
 | Criterion                | Relational (materialized path)  | Document (blob)               |
 |--------------------------|-------------------------------|-------------------------------|
-| Codebook derivation      | O(n) — enumerate sorted rows  | O(n) — enumerate after deser. |
+| Codebook derivation      | O(n) — read `codebook` table  | O(n) — enumerate after deser. |
 | In-memory trie needed?   | No — range scans + LRU cache  | Yes — must deserialize blob   |
 | Continuations            | Range scan (LRU-cached)       | In-memory subtree traversal   |
 | Ad-hoc queryability      | Full SQL                      | None (opaque blob)            |
@@ -210,9 +230,10 @@ through the subtree. No query at all.
 
 **Use the relational model.** Rationale:
 
-1. **The codebook table disappears.** The `trie_nodes` table subsumes it —
-   `ORDER BY suffix` is lexicographic DFS order, so codes are assigned by
-   a single `enumerate` over the sorted rows. O(n), no tree needed.
+1. **Codebook and trie serve distinct roles.** The `codebook` table stores
+   the authoritative code↔suffix mapping written by the loader; the
+   `trie_nodes` table backs continuation range scans. Both are small
+   (1k–50k rows), and the loader writes both in a single transaction.
 2. **No in-memory trie.** Continuations are range scans on the B-tree
    index — the index *is* the trie. An LRU cache in front amortises
    common-path lookups: short prefixes (large subtrees, high frequency)
@@ -224,9 +245,9 @@ through the subtree. No query at all.
    during development and for ad-hoc analysis.
 4. **Pruned tries are small.** A typical pruned trie has 1k–50k nodes.
    The row overhead is negligible. Codebook derivation is O(n).
-5. **Consistency with the rest of the schema.** The postings and segments
-   tables are relational. Mixing in a blob column for the trie alone adds
-   conceptual weight without a compelling performance reason.
+5. **Consistency with the rest of the schema.** The codebook, postings, and
+   segments tables are all relational. Mixing in a blob column for the trie
+   alone adds conceptual weight without a compelling performance reason.
 
 The document model would be preferable if the trie needed to be held in
 memory for other reasons (e.g. mutable online updates) — but with a

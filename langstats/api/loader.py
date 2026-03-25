@@ -27,6 +27,13 @@ CREATE TABLE IF NOT EXISTS trie_nodes (
     PRIMARY KEY (dataset_id, suffix)
 );
 
+CREATE TABLE IF NOT EXISTS codebook (
+    dataset_id  INTEGER NOT NULL REFERENCES datasets(id),
+    code        INTEGER NOT NULL,
+    suffix      TEXT NOT NULL,
+    PRIMARY KEY (dataset_id, code)
+);
+
 CREATE TABLE IF NOT EXISTS postings (
     dataset_id  INTEGER NOT NULL REFERENCES datasets(id),
     code        INTEGER NOT NULL,
@@ -121,6 +128,7 @@ def load_dataset(
         dataset_id = existing[0]
         log.info("force reload: clearing existing data for dataset_id=%d", dataset_id)
         con.execute("DELETE FROM trie_nodes WHERE dataset_id=?", (dataset_id,))
+        con.execute("DELETE FROM codebook WHERE dataset_id=?", (dataset_id,))
         con.execute("DELETE FROM postings WHERE dataset_id=?", (dataset_id,))
         con.execute("DELETE FROM segments WHERE dataset_id=?", (dataset_id,))
         con.execute(
@@ -140,6 +148,15 @@ def load_dataset(
         "SELECT COUNT(*) FROM trie_nodes WHERE dataset_id=?", (dataset_id,)
     ).fetchone()[0]
     log.info("persisted %d trie nodes", node_count)
+
+    con.executemany(
+        "INSERT INTO codebook (dataset_id, code, suffix) VALUES (?, ?, ?)",
+        [
+            (dataset_id, code, suffix)
+            for code, suffix in codebook.code_to_suffix.items()
+        ],
+    )
+    log.info("persisted %d codebook entries", len(codebook.code_to_suffix))
 
     segment_id = 0
     for line, content, open_punc, close_punc, codes in encode_corpus(

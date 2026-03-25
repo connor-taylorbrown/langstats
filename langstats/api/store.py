@@ -8,15 +8,14 @@ from langstats.trie.encoding import CodeBook
 def build_codebook_from_rows(rows):
     code_to_suffix = {}
     suffix_to_code = {}
-    for i, (suffix,) in enumerate(rows):
-        code = i + 1  # 0 reserved for unknown
+    for code, suffix in rows:
         code_to_suffix[code] = suffix
         suffix_to_code[suffix] = code
 
     if not code_to_suffix:
         return CodeBook(width=0, code_to_suffix={}, suffix_to_code={}, max_len=0)
 
-    num_codes = len(code_to_suffix) + 1  # +1 for unknown
+    num_codes = max(code_to_suffix) + 1  # +1 for unknown (code 0)
     width = math.ceil(math.log2(num_codes))
     max_len = max(len(s) for s in suffix_to_code)
 

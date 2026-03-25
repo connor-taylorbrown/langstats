@@ -40,7 +40,7 @@ def _load_both(tmp_path):
 
 def _codebook_for(con, dataset_id):
     rows = con.execute(
-        "SELECT suffix FROM trie_nodes WHERE dataset_id=? ORDER BY suffix",
+        "SELECT code, suffix FROM codebook WHERE dataset_id=? ORDER BY code",
         (dataset_id,),
     ).fetchall()
     return build_codebook_from_rows(rows)

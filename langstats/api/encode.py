@@ -19,8 +19,8 @@ class EncodeResult:
 
 def setup_dataset(con, dataset_id, cache_maxsize=4096):
     rows = con.execute(
-        "SELECT suffix FROM trie_nodes"
-        " WHERE dataset_id=? ORDER BY suffix",
+        "SELECT code, suffix FROM codebook"
+        " WHERE dataset_id=? ORDER BY code",
         (dataset_id,),
     ).fetchall()
     codebook = build_codebook_from_rows(rows)

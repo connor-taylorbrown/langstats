@@ -237,3 +237,45 @@ class TestPairEdgeCases:
         data = resp.get_json()
         assert data["en"]["segments"] == []
         assert data["xx"]["segments"] == []
+
+
+class TestEncodeSearchIntegration:
+    """Round-trip: /encode text -> extract codes -> /search -> find segment."""
+
+    def test_encode_search_round_trip_via_http(self, client):
+        import sqlite3
+
+        # Find a segment in the DB to use as input
+        db_path = client.application.config.get("TESTING") and None
+        # Access the DB through the env var used by the fixture
+        import os
+        db_path = os.environ["DB_PATH"]
+        con = sqlite3.connect(db_path)
+        seg = con.execute(
+            "SELECT content FROM segments WHERE dataset_id=1 LIMIT 1"
+        ).fetchone()
+        con.close()
+        assert seg is not None
+        content = seg[0]
+
+        # Encode via HTTP
+        resp = client.get(f"/encode?dataset=en-xx.txt&lang=xx&input={content}")
+        assert resp.status_code == 200
+        data = resp.get_json()
+
+        codes = [c["code"] for c in data["committed"]]
+        if data["buffer"] is not None:
+            codes.append(data["buffer"]["code"])
+        # Filter unknown
+        codes = [c for c in codes if c != 0]
+        assert len(codes) > 0
+
+        # Search via HTTP
+        codes_param = ",".join(str(c) for c in codes)
+        resp = client.get(
+            f"/search?dataset=en-xx.txt&lang=xx&codes={codes_param}"
+        )
+        assert resp.status_code == 200
+        result = resp.get_json()
+        found = [s["content"] for s in result["segments"]]
+        assert content in found

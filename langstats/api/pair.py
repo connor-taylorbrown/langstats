@@ -36,12 +36,12 @@ def handle_pair(con, *, dataset, line, codebooks=None):
     for dataset_id, lang in rows:
         codebook = codebooks.get(dataset_id)
         if codebook is None:
-            trie_rows = con.execute(
-                "SELECT suffix FROM trie_nodes"
-                " WHERE dataset_id=? ORDER BY suffix",
+            cb_rows = con.execute(
+                "SELECT code, suffix FROM codebook"
+                " WHERE dataset_id=? ORDER BY code",
                 (dataset_id,),
             ).fetchall()
-            codebook = build_codebook_from_rows(trie_rows)
+            codebook = build_codebook_from_rows(cb_rows)
             codebooks[dataset_id] = codebook
 
         seg_rows = con.execute(

@@ -26,7 +26,7 @@ def _setup(tmp_path):
     load_dataset(archive, "xx", db_path, prune_threshold=0.0)
     con = sqlite3.connect(db_path)
     rows = con.execute(
-        "SELECT suffix FROM trie_nodes WHERE dataset_id=1 ORDER BY suffix"
+        "SELECT code, suffix FROM codebook WHERE dataset_id=1 ORDER BY code"
     ).fetchall()
     cb = build_codebook_from_rows(rows)
     return con, cb, 1  # con, codebook, dataset_id
