@@ -22,6 +22,13 @@ langstats/
     trie_frame.py  — trie_to_frame(trie) -> DataFrame
     corpus.py      — CorpusConfig (archive iterator with paging/cutoff)
     pipeline.py    — build_corpus_trie, encode_corpus, build_transition_matrix
+  api/
+    loader.py      — load archives into SQLite (trie_nodes, postings, segments)
+    store.py       — build_codebook_from_rows, lru_continuations decorator
+    walk.py        — suffix_walk (LZW-style, character-at-a-time)
+    encode.py      — handle_encode, setup_dataset
+server/
+  app.py           — Flask REST API
 data/              — test corpus (English, Hebrew, mixed)
 data/subs/         — OpenSubtitles parallel corpus archives
 tests/             — parallel test tree
@@ -184,6 +191,96 @@ trie = build_corpus_trie(config)
 df = trie_to_frame(trie)
 df.head()
 ```
+
+## REST API
+
+A read-only search API for encoding text against a loaded dataset. The database is populated offline by a loader script; the Flask server serves requests from the pre-built index.
+
+See [arch/api/](arch/api/) for the full architecture sketch.
+
+### 1. Load datasets
+
+```bash
+python3 -m langstats.api.loader --archive-dir data/subs --db search.db
+
+# Quick test: 5 pages only
+python3 -m langstats.api.loader --archive-dir data/subs --db search.db --cutoff 5
+```
+
+The loader is idempotent — it skips already-loaded (archive, lang) pairs unless `--force` is passed.
+
+### 2. Configure
+
+Copy `.env.example` to `.env` and adjust:
+
+```
+DB_PATH=search.db
+LRU_CACHE_MAXSIZE=4096
+```
+
+| Variable            | Default  | Description                                  |
+|---------------------|----------|----------------------------------------------|
+| `DB_PATH`           | required | Path to the SQLite database                  |
+| `LRU_CACHE_MAXSIZE` | `4096`   | Max entries in the continuation LRU cache    |
+
+### 3. Run
+
+```bash
+flask --app server.app:create_app run
+```
+
+### GET /encode
+
+Incremental suffix encoding with search-as-you-type continuations. Given a text input, the endpoint replays the LZW-style suffix walk against the dataset's codebook and returns:
+
+- **committed** — codes whose suffix has been fully consumed (the walk broke past them)
+- **buffer** — the active suffix still being built (its code may change with the next character)
+- **continuations** — all codebook entries extending the buffer, drawn from the full trie subtree
+
+**Parameters:**
+
+| Param   | Type   | Required | Description                     |
+|---------|--------|----------|---------------------------------|
+| dataset | string | yes      | Archive stem, e.g. `en-he.txt`  |
+| lang    | string | yes      | Language code, e.g. `he`        |
+| input   | string | yes      | Current user input              |
+
+**Example:**
+
+```
+GET /encode?dataset=en-he.txt&lang=en&input=the+qu
+```
+
+```json
+{
+  "committed": [
+    {"code": 12, "suffix": "th", "offset": 0, "length": 2},
+    {"code": 7,  "suffix": "e ",  "offset": 2, "length": 2}
+  ],
+  "buffer": {
+    "text": "qu",
+    "code": 44,
+    "offset": 4
+  },
+  "continuations": [
+    {"code": 91,  "suffix": "que"},
+    {"code": 134, "suffix": "ques"},
+    {"code": 202, "suffix": "quest"},
+    {"code": 55,  "suffix": "qui"},
+    {"code": 178, "suffix": "quic"},
+    {"code": 210, "suffix": "quick"}
+  ]
+}
+```
+
+Each keystroke is an O(1) dict lookup against the in-memory codebook. Continuations are served from an LRU-cached range scan over the persisted trie — common prefixes stay resident, rare prefixes fall back to a cheap B-tree range scan.
+
+**Errors:**
+
+| Status | Condition                        |
+|--------|----------------------------------|
+| 400    | Missing `dataset`, `lang`, or `input` parameter |
+| 404    | Dataset/language pair not loaded  |
 
 ## Tests
 
