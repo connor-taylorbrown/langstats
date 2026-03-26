@@ -61,7 +61,7 @@ ui/
     hooks/
       useEncode.ts                manages encode state, debounce, buffer-only sends
       useSearch.ts                drives /search from current code set
-      useDatasets.ts              loads available datasets (future: /datasets endpoint)
+      useDatasets.ts              fetches dataset list from GET /datasets
     state/
       encode.ts                   committed + buffer + continuations reducer
 ```
@@ -169,22 +169,13 @@ array). Each shows the suffix extension. Clicking or pressing Tab/Down accepts
 the continuation: extends `buffer.text` to the continuation's suffix, updates
 `buffer.code`, and re-fetches continuations for the extended buffer.
 
-### Continuation ordering and codebook issue
+### Continuation ordering
 
-Continuations are currently returned in codebook order. The codebook assigns
-codes via depth-first traversal of the suffix trie, so code order has no
-relationship to trie visit count (frequency). For the UI, the most useful
-continuations are the most frequent ones.
-
-**Required backend change:** The codebook should assign codes in breadth-first
-order, which naturally groups codes by depth and, within a level, can be ordered
-by descending visit count. This makes `ORDER BY code` a reasonable proxy for
-"most common first" without needing a separate sort column. This is a separate
-change tracked outside this spec.
-
-Until the codebook is reordered, the UI should sort continuations client-side by
-suffix length (shorter = more common in practice), or the API should accept an
-`order_by` parameter.
+The codebook assigns codes in BFS order by descending visit count (see
+`arch/api/codebook_bfs.md`). Lower codes correspond to shorter, more frequent
+suffixes. Once the continuations query orders by code (a follow-up to the BFS
+change), the first 3-5 entries from the server are the most useful ones — no
+client-side reordering needed. The UI simply slices `continuations[0:5]`.
 
 ## Debounce strategy
 
@@ -195,11 +186,12 @@ suffix length (shorter = more common in practice), or the API should accept an
 
 ## API surface used
 
-| Endpoint  | When                              | Parameters                              |
-|-----------|-----------------------------------|-----------------------------------------|
-| `/encode` | Buffer changes or dataset changes | `dataset`, `lang`, `input` (buffer only or full text) |
-| `/search` | Code set changes                  | `dataset`, `lang`, `codes`, `min_sim`, `limit` |
-| `/pair`   | Future: click result row          | `dataset`, `line`                       |
+| Endpoint    | When                              | Parameters                              |
+|-------------|-----------------------------------|-----------------------------------------|
+| `/datasets` | App startup                      | none                                    |
+| `/encode`   | Buffer changes or dataset changes | `dataset`, `lang`, `input` (buffer only or full text) |
+| `/search`   | Code set changes                  | `dataset`, `lang`, `codes`, `min_sim`, `limit` |
+| `/pair`     | Future: click result row          | `dataset`, `line`                       |
 
 ## Dependencies
 
@@ -208,10 +200,17 @@ suffix length (shorter = more common in practice), or the API should accept an
 - Vite (build + dev server)
 - No UI framework; plain CSS or CSS modules to start
 
+## DatasetSelector
+
+`useDatasets` calls `GET /datasets` on mount and populates two dropdowns:
+archive and language. The archive dropdown lists unique `archive` values; the
+language dropdown filters to languages available for the selected archive.
+Changing either triggers the dataset/lang change flow (full re-encode).
+
 ## Future considerations
 
 - `/pair` integration: click a result to see the translation pair inline.
 - Continuation acceptance via keyboard (Tab/arrow keys).
 - Search history / bookmarking (encode codes in URL hash).
 - Similarity threshold slider in the UI.
-- Codebook breadth-first ordering (see note above).
+- Continuations query `ORDER BY code` (follow-up to codebook BFS change).
