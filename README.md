@@ -304,19 +304,20 @@ Each keystroke is an O(1) dict lookup against the in-memory codebook. Continuati
 
 ### GET /search
 
-Intersection search over the inverted index. Returns segments whose postings contain all provided codepoints (AND semantics).
+Similarity-scored search over the inverted index. Each segment is scored by the sum of best similarities for each query code. By default (`min_sim=1.0`), only segments containing all query codes are returned (strict AND). Lowering `min_sim` enables fuzzy matching via embedding neighbors — segments containing similar codes surface with lower scores.
 
 **Parameters:**
 
-| Param   | Type    | Required | Description                             |
-|---------|---------|----------|-----------------------------------------|
-| dataset | string  | yes      | Archive stem, e.g. `en-he.txt`          |
-| lang    | string  | yes      | Language code, e.g. `he`                |
-| codes   | string  | yes      | Comma-separated codepoints, e.g. `12,7` |
-| limit   | integer | no       | Max results (default 50)                |
-| offset  | integer | no       | Pagination offset (default 0)           |
+| Param   | Type    | Required | Description                                           |
+|---------|---------|----------|-------------------------------------------------------|
+| dataset | string  | yes      | Archive stem, e.g. `en-he.txt`                        |
+| lang    | string  | yes      | Language code, e.g. `he`                              |
+| codes   | string  | yes      | Comma-separated codepoints, e.g. `12,7`               |
+| min_sim | float   | no       | Minimum similarity for neighbor expansion (default 1.0 = strict AND) |
+| limit   | integer | no       | Max results (default 50)                              |
+| offset  | integer | no       | Pagination offset (default 0)                         |
 
-**Example:**
+**Example (strict AND):**
 
 ```
 GET /search?dataset=en-he.txt&lang=en&codes=12,7
@@ -326,11 +327,19 @@ GET /search?dataset=en-he.txt&lang=en&codes=12,7
 {
   "total": 142,
   "segments": [
-    {"segment_id": 8012, "line": 12, "content": "the quick brown fox"},
-    {"segment_id": 9301, "line": 301, "content": "the question remained"}
+    {"segment_id": 8012, "line": 12, "content": "the quick brown fox", "score": 2.0},
+    {"segment_id": 9301, "line": 301, "content": "the question remained", "score": 2.0}
   ]
 }
 ```
+
+**Example (fuzzy):**
+
+```
+GET /search?dataset=en-he.txt&lang=en&codes=12,7&min_sim=0.5
+```
+
+With `min_sim=0.5`, segments containing embedding neighbors of the query codes also appear. A segment matching code 12 exactly and a neighbor of code 7 with similarity 0.82 would score `1.0 + 0.82 = 1.82`. Results are ordered by descending score, then ascending segment ID.
 
 Each segment includes a global `line` number that identifies the translation pair. Pass it to `/pair` to fetch both languages.
 

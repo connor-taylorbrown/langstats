@@ -55,4 +55,5 @@ A feature is complete when:
 3. Ruff lint passes (pre-commit runs this)
 4. OpenAPI spec (`arch/api/openapi.yaml`) updated if API surface changed
 5. Test overview (`arch/test_overview.md`) updated if tests added/removed/restructured
-6. Spec in `arch/` marked as implemented or removed if fully delivered
+6. README.md updated if API behaviour, parameters, or response shapes changed
+7. Spec in `arch/` marked as implemented or removed if fully delivered
