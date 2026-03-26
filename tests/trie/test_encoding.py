@@ -120,6 +120,78 @@ class TestEncodeUnknownChar:
         assert codes[1] == UNKNOWN_CODE
 
 
+class TestBfsDepthNonDecreasing:
+    def test_depth_non_decreasing(self):
+        # Build a trie with multiple depth levels and verify depth is
+        # non-decreasing in code order.
+        trie = SuffixTrie()
+        trie.insert_segment("ababab")
+        trie.insert_segment("abcabc")
+        cb = build_codebook(trie)
+        suffixes_in_order = [cb.code_to_suffix[c] for c in sorted(cb.code_to_suffix)]
+        depths = [len(s) for s in suffixes_in_order]
+        for i in range(len(depths) - 1):
+            assert depths[i] <= depths[i + 1], (
+                f"depth decreased: code {i+1} suffix={suffixes_in_order[i]!r} "
+                f"depth={depths[i]}, code {i+2} suffix={suffixes_in_order[i+1]!r} "
+                f"depth={depths[i+1]}"
+            )
+
+
+class TestBfsShorterSuffixPrecedesExtension:
+    def test_parent_code_less_than_child(self):
+        # For every parent-child pair in the trie, the parent's code must be
+        # lower than the child's code (BFS guarantee).
+        trie = SuffixTrie()
+        trie.insert_segment("ababab")
+        cb = build_codebook(trie)
+        for code, suffix in cb.code_to_suffix.items():
+            # Check if there is a parent suffix (all but the last char)
+            if len(suffix) > 1:
+                parent_suffix = suffix[:-1]
+                assert parent_suffix in cb.suffix_to_code, (
+                    f"parent {parent_suffix!r} not in codebook"
+                )
+                parent_code = cb.suffix_to_code[parent_suffix]
+                assert parent_code < code, (
+                    f"parent {parent_suffix!r} (code {parent_code}) "
+                    f"should precede child {suffix!r} (code {code})"
+                )
+
+
+class TestBfsAllNodesAssigned:
+    def test_all_nodes_get_unique_code(self):
+        trie = SuffixTrie()
+        trie.insert_segment("ababab")
+        cb = build_codebook(trie)
+        # Count trie nodes
+        node_count = 0
+
+        def count_nodes(node):
+            nonlocal node_count
+            for child in node.children.values():
+                node_count += 1
+                count_nodes(child)
+
+        count_nodes(trie.root)
+        assert len(cb.code_to_suffix) == node_count
+        # All codes unique (dict keys are unique by definition, but check values)
+        assert len(set(cb.code_to_suffix.values())) == node_count
+
+
+class TestBfsVisitCountWithinLevel:
+    def test_visit_count_within_level(self):
+        # "ababab" produces: a(3), b(2) at depth 1; ab(2), ba(1) at depth 2.
+        # BFS by descending visit count: a before b, ab before ba.
+        trie = SuffixTrie()
+        trie.insert_segment("ababab")
+        cb = build_codebook(trie)
+        suffixes_in_order = [cb.code_to_suffix[c] for c in sorted(cb.code_to_suffix)]
+        # Depth-1 nodes should come first, ordered by descending visit count
+        # a(3) before b(2); ab(2) before ba(1)
+        assert suffixes_in_order == ["a", "b", "ab", "ba"]
+
+
 class TestEncodeEmpty:
     def test_empty_content(self):
         trie = SuffixTrie()

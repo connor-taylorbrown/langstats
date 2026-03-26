@@ -121,6 +121,14 @@ class TestSqliteStoreContinuations:
         results = store.continuations(1, "", cb.suffix_to_code)
         assert len(results) == len(cb.suffix_to_code)
 
+    def test_ordered_by_code(self, tmp_path):
+        con = _load_db(tmp_path)
+        store = SqliteStore(con)
+        cb = store.codebook(1)
+        results = store.continuations(1, "", cb.suffix_to_code)
+        codes = [cont.code for cont in results]
+        assert codes == sorted(codes), "continuations should be ordered by code"
+
     def test_leaf_buffer(self, tmp_path):
         con = _load_db(tmp_path)
         store = SqliteStore(con)

@@ -50,15 +50,23 @@ class SqliteStore:
     def continuations(self, dataset_id, buffer, suffix_to_code):
         if buffer == "":
             rows = self._con.execute(
-                "SELECT suffix FROM trie_nodes"
-                " WHERE dataset_id=? ORDER BY suffix",
+                "SELECT t.suffix, c.code"
+                " FROM trie_nodes t"
+                " JOIN codebook c ON c.dataset_id = t.dataset_id"
+                " AND c.suffix = t.suffix"
+                " WHERE t.dataset_id = ?"
+                " ORDER BY c.code",
                 (dataset_id,),
             ).fetchall()
         else:
             rows = self._con.execute(
-                "SELECT suffix FROM trie_nodes"
-                " WHERE dataset_id=? AND suffix > ? AND suffix < ? || X'FF'"
-                " ORDER BY suffix",
+                "SELECT t.suffix, c.code"
+                " FROM trie_nodes t"
+                " JOIN codebook c ON c.dataset_id = t.dataset_id"
+                " AND c.suffix = t.suffix"
+                " WHERE t.dataset_id = ? AND t.suffix > ?"
+                " AND t.suffix < ? || X'FF'"
+                " ORDER BY c.code",
                 (dataset_id, buffer, buffer),
             ).fetchall()
         return [

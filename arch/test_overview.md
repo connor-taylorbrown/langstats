@@ -21,8 +21,8 @@ Codebook building from database rows.
 - **Helpers:** `_make_archive()`, `_load_and_query()`
 - **TestCodebookFromRows** — Verifies codebook from rows matches
   `build_codebook()` output (suffix set, width, max_len)
-- **TestCodebookOrderInvariant** — Deterministic ordering, lexicographic
-  property
+- **TestCodebookOrderInvariant** — Deterministic ordering, BFS order matches
+  build_codebook
 
 **Test corpus:** `"the cat sat on the mat."`, `"the dog sat on the log."`,
 `"the cat and the dog."`
@@ -115,7 +115,8 @@ Codebook building and `SqliteStore` fetch callables.
 - **TestBuildCodebookFromRows** — Code/suffix pairs, code assignment, width,
   empty rows
 - **TestSqliteStoreCodebook** — Returns codebook, matches `build_codebook`
-- **TestSqliteStoreContinuations** — Subtree, empty buffer, leaf buffer
+- **TestSqliteStoreContinuations** — Subtree, empty buffer, leaf buffer,
+  ordered by code
 - **TestSqliteStoreClusters** — Returns dict, nonempty with embeddings, empty
   for nonexistent dataset
 - **TestSqliteStoreNeighbors** — Grouped dict, respects min_sim/k, empty codes,
@@ -210,6 +211,10 @@ Codebook and segment encoding.
 - **TestCodebookEmpty** / **TestCodebookSingleNode** — Edge cases
 - **TestCodebookWidthPowerOfTwo** / **TestCodebookWidthNonPower** — Bit width
 - **TestCodebookDeterministic** — Stable across builds
+- **TestBfsDepthNonDecreasing** — Codes assigned in non-decreasing depth order
+- **TestBfsShorterSuffixPrecedesExtension** — Parent code < child code
+- **TestBfsAllNodesAssigned** — Every trie node gets a unique code
+- **TestBfsVisitCountWithinLevel** — Within a depth, visit count non-increasing
 - **TestEncodeSingleChar** / **TestEncodeKnownSequence** — Basic encoding
 - **TestEncodeMissFallsBack** / **TestEncodeUnknownChar** — Fallback behaviour
 - **TestEncodeEmpty** — Empty content

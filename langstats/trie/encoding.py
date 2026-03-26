@@ -1,4 +1,5 @@
 import math
+from collections import deque
 from dataclasses import dataclass
 
 UNKNOWN_CODE = 0
@@ -6,6 +7,14 @@ UNKNOWN_CODE = 0
 
 @dataclass
 class CodeBook:
+    """Codebook mapping between trie suffixes and integer codes.
+
+    Code order is meaningful: codes are assigned via BFS traversal of the trie,
+    with children at each depth level sorted by descending visit count. This
+    means lower codes correspond to shallower (shorter) suffixes, and within a
+    depth level, more frequent suffixes get lower codes.
+    """
+
     width: int
     code_to_suffix: dict
     suffix_to_code: dict
@@ -13,18 +22,38 @@ class CodeBook:
 
 
 def build_codebook(trie):
+    """Assign integer codes to trie nodes via BFS, ordered by descending visit count.
+
+    Traverses the trie breadth-first. At each level, children are sorted by
+    descending visit count, so more frequent suffixes receive lower codes.
+    Code 0 is reserved for unknown characters.
+
+    Properties of the resulting code assignment:
+    - Depth is non-decreasing in code order.
+    - Within a depth level, visit count is non-increasing in code order.
+    - Parent codes are always lower than child codes.
+    """
     code_to_suffix = {}
     code = 1  # 0 reserved for unknown
 
-    stack = [(trie.root, "")]
-    while stack:
-        node, prefix = stack.pop()
-        for char in sorted(node.children.keys()):
-            child = node.children[char]
-            suffix = prefix + char
-            code_to_suffix[code] = suffix
-            code += 1
-            stack.append((child, suffix))
+    queue = deque()
+    children = sorted(
+        trie.root.children.items(),
+        key=lambda item: -item[1].visit_count,
+    )
+    for char, child in children:
+        queue.append((child, char))
+
+    while queue:
+        node, suffix = queue.popleft()
+        code_to_suffix[code] = suffix
+        code += 1
+        children = sorted(
+            node.children.items(),
+            key=lambda item: -item[1].visit_count,
+        )
+        for char, child in children:
+            queue.append((child, suffix + char))
 
     num_codes = code  # includes unknown (0)
     if num_codes <= 1:
