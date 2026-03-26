@@ -36,50 +36,45 @@ def _load_both(tmp_path):
     load_dataset(archive, "en", db_path, prune_threshold=0.0)
     load_dataset(archive, "xx", db_path, prune_threshold=0.0)
     con = sqlite3.connect(db_path)
-    return db_path, con
+    store = SqliteStore(con)
+
+    datasets = {}
+    for row in con.execute("SELECT id, lang FROM datasets WHERE archive='en-xx.txt'"):
+        dataset_id, lang = row
+        datasets[lang] = Dataset(
+            dataset_id=dataset_id,
+            codebook_fn=store.codebook,
+            continuations_fn=store.continuations,
+            clusters_fn=store.clusters,
+            neighbors_fn=store.neighbors,
+            segments_fn=store.segments,
+        )
+
+    return datasets, con, store
 
 
 class TestPairEncodeConsistency:
     def test_pair_codes_match_encode_codes(self, tmp_path):
-        db_path, con = _load_both(tmp_path)
-        pair_result = handle_pair(con, dataset="en-xx.txt", line=0)
+        datasets, con, store = _load_both(tmp_path)
+        pair_result = handle_pair(datasets=datasets, line=0)
         assert pair_result["status"] == 200
 
-        store = SqliteStore(con)
-
-        for lang in ("en", "xx"):
-            ds_row = con.execute(
-                "SELECT id FROM datasets WHERE archive='en-xx.txt' AND lang=?",
-                (lang,),
-            ).fetchone()
-            dataset_id = ds_row[0]
-            ds = Dataset(
-                dataset_id=dataset_id,
-                codebook_fn=store.codebook,
-                continuations_fn=store.continuations,
-                clusters_fn=store.clusters,
-                neighbors_fn=store.neighbors,
-                segments_fn=store.segments,
-            )
-
+        for lang, ds in datasets.items():
             for seg in pair_result["data"][lang]["segments"]:
                 enc = handle_encode(seg["content"], ds)
                 enc_codes = [c.code for c in enc.committed]
                 if enc.buffer is not None:
                     enc_codes.append(enc.buffer.code)
-                assert seg["codes"] == enc_codes
+                pair_codes = [c["code"] for c in seg["codes"]]
+                assert pair_codes == enc_codes
 
     def test_pair_codes_match_postings(self, tmp_path):
-        db_path, con = _load_both(tmp_path)
-        pair_result = handle_pair(con, dataset="en-xx.txt", line=0)
+        datasets, con, store = _load_both(tmp_path)
+        pair_result = handle_pair(datasets=datasets, line=0)
         assert pair_result["status"] == 200
 
-        for lang in ("en", "xx"):
-            ds_row = con.execute(
-                "SELECT id FROM datasets WHERE archive='en-xx.txt' AND lang=?",
-                (lang,),
-            ).fetchone()
-            dataset_id = ds_row[0]
+        for lang, ds in datasets.items():
+            dataset_id = ds.dataset_id
 
             seg_rows = con.execute(
                 "SELECT segment_id, content FROM segments"
@@ -97,7 +92,8 @@ class TestPairEncodeConsistency:
                     (dataset_id, seg_id),
                 )}
 
-                pair_codes = {c for c in pair_seg["codes"] if c != UNKNOWN_CODE}
+                pair_codes = {c["code"] for c in pair_seg["codes"]
+                              if c["code"] != UNKNOWN_CODE}
                 assert pair_codes <= posting_codes, (
                     f"lang={lang} seg_id={seg_id}: pair codes {pair_codes} "
                     f"not subset of posting codes {posting_codes}"

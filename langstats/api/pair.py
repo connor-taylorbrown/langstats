@@ -1,65 +1,46 @@
 from __future__ import annotations
 
-from langstats.api.store import build_codebook_from_rows
 from langstats.trie.encoding import encode_segment
 
 
-def handle_pair(con, *, dataset, line, codebooks=None):
+def handle_pair(*, datasets, line):
     """Return segmented+encoded lines for every language in an archive.
 
     Parameters
     ----------
-    con : sqlite3.Connection
-    dataset : str | None – archive stem
-    line : int | None – global line number (0-indexed)
-    codebooks : dict | None – {dataset_id: CodeBook} cache; built on the fly
-        if not provided.
+    datasets : dict[str, Dataset]
+        {lang: Dataset} for every loaded language in this archive.
+    line : int
+        Global line number (0-indexed).
 
     Returns a dict with keys: data, error, status.
     """
-    if dataset is None or line is None:
+    if line is None:
         return {"data": None, "error": "missing required parameter", "status": 400}
 
-    # Resolve all datasets for this archive
-    rows = con.execute(
-        "SELECT id, lang FROM datasets WHERE archive = :dataset",
-        {"dataset": dataset},
-    ).fetchall()
-
-    if not rows:
-        return {"data": None, "error": "dataset not found", "status": 404}
-
-    if codebooks is None:
-        codebooks = {}
-
     result = {}
-    for dataset_id, lang in rows:
-        codebook = codebooks.get(dataset_id)
-        if codebook is None:
-            cb_rows = con.execute(
-                "SELECT code, suffix FROM codebook"
-                " WHERE dataset_id=? ORDER BY code",
-                (dataset_id,),
-            ).fetchall()
-            codebook = build_codebook_from_rows(cb_rows)
-            codebooks[dataset_id] = codebook
+    for lang, dataset in datasets.items():
+        codebook = dataset.codebook()
+        cluster_map = dataset.clusters()
 
-        seg_rows = con.execute(
-            "SELECT content, open_punc, close_punc"
-            " FROM segments"
-            " WHERE dataset_id = :did AND line = :line"
-            " ORDER BY segment_id",
-            {"did": dataset_id, "line": line},
-        ).fetchall()
+        seg_rows = dataset.segments(line)
 
         segments = []
-        for content, open_punc, close_punc in seg_rows:
+        for seg in seg_rows:
+            content = seg["content"]
             codes = encode_segment(content, codebook)
             segments.append({
                 "content": content,
-                "open_punc": open_punc,
-                "close_punc": close_punc,
-                "codes": codes,
+                "open_punc": seg["open_punc"],
+                "close_punc": seg["close_punc"],
+                "codes": [
+                    {
+                        "code": c,
+                        "length": len(codebook.code_to_suffix.get(c, "")),
+                        "cluster": cluster_map.get(c),
+                    }
+                    for c in codes
+                ],
             })
 
         result[lang] = {"segments": segments}

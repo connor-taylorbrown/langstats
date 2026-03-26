@@ -148,9 +148,22 @@ def create_app():
         if dataset_name is None or line is None:
             return jsonify({"error": "missing required parameter"}), 400
 
-        result = handle_pair(
-            con, dataset=dataset_name, line=line,
-        )
+        # Resolve all datasets for this archive
+        rows = con.execute(
+            "SELECT id, lang FROM datasets WHERE archive=?",
+            (dataset_name,),
+        ).fetchall()
+
+        if not rows:
+            return jsonify({"error": "dataset not found"}), 404
+
+        datasets = {}
+        for dataset_id, lang in rows:
+            ds = _get_dataset(dataset_name, lang)
+            if ds is not None:
+                datasets[lang] = ds
+
+        result = handle_pair(datasets=datasets, line=line)
 
         if result["error"] is not None:
             return jsonify({"error": result["error"]}), result["status"]
