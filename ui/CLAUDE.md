@@ -77,6 +77,19 @@ cd ui && npm run lint              # 3. eslint clean
 
 4. Test overview (`arch/ui/test_overview.md`) updated if tests added/removed/restructured
 
+### Preflight check
+
+```
+test -d node_modules || npm install
+cd ui && npx tsc --noEmit
+cd ui && npx vitest run --passWithNoTests 2>&1 | tail -5
+```
+
+`node_modules` lives at the repo root (npm workspaces hoist it). It is
+normally symlinked into agent worktrees via `~/.claude/settings.json`
+(`worktree.symlinkDirectories`). The `npm install` fallback handles the
+case where the symlink is missing.
+
 ### Commands
 
 ```
