@@ -40,6 +40,21 @@ paths:
             type: string
           description: Text to encode
           example: the cat
+        - name: neighbors
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 5
+          description: Max neighbors per code (0 disables)
+        - name: min_sim
+          in: query
+          required: false
+          schema:
+            type: number
+            format: float
+            default: 0.3
+          description: Minimum cosine similarity threshold for neighbors
       responses:
         "200":
           description: Encoding result
@@ -167,7 +182,7 @@ components:
   schemas:
     CommittedCode:
       type: object
-      required: [code, suffix, offset, length]
+      required: [code, suffix, offset, length, neighbors]
       properties:
         code:
           type: integer
@@ -181,10 +196,15 @@ components:
         length:
           type: integer
           description: Length of the suffix in characters
+        neighbors:
+          type: array
+          items:
+            $ref: "#/components/schemas/NeighborEntry"
+          description: Codes with similar embedding vectors
 
     BufferState:
       type: object
-      required: [text, code, offset]
+      required: [text, code, offset, neighbors]
       properties:
         text:
           type: string
@@ -195,6 +215,11 @@ components:
         offset:
           type: integer
           description: Start position in the input text
+        neighbors:
+          type: array
+          items:
+            $ref: "#/components/schemas/NeighborEntry"
+          description: Codes with similar embedding vectors
 
     Continuation:
       type: object
@@ -246,6 +271,36 @@ components:
           items:
             $ref: "#/components/schemas/SearchHit"
 
+    NeighborEntry:
+      type: object
+      required: [code, suffix, similarity]
+      properties:
+        code:
+          type: integer
+          description: Neighbor code from the codebook
+        suffix:
+          type: string
+          description: The neighbor's suffix
+        similarity:
+          type: number
+          format: float
+          description: Cosine similarity to the source code
+
+    CodeEntry:
+      type: object
+      required: [code, length, cluster]
+      properties:
+        code:
+          type: integer
+          description: Codebook code (0 = unknown)
+        length:
+          type: integer
+          description: Length of the suffix in characters
+        cluster:
+          type: integer
+          nullable: true
+          description: K-means cluster ID (null when embeddings not loaded)
+
     PairSegment:
       type: object
       required: [content, open_punc, close_punc, codes]
@@ -262,8 +317,8 @@ components:
         codes:
           type: array
           items:
-            type: integer
-          description: Encoded codepoints from the language's codebook
+            $ref: "#/components/schemas/CodeEntry"
+          description: Enriched code objects from the language's codebook
 
     LanguageSegments:
       type: object

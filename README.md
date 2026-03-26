@@ -27,9 +27,11 @@ langstats/
     feature.py     — Feature ABC (standard interface for loader extensions)
     features/
       index.py     — inverted index feature (segments + postings tables)
-    store.py       — build_codebook_from_rows, lru_continuations decorator
+      embedding.py — embedding feature (vectors, clusters, neighbors tables)
+    dataset.py     — Dataset, CachedDataset (unified data access layer)
+    store.py       — SqliteStore (fetch callables), build_codebook_from_rows
     walk.py        — suffix_walk (LZW-style, character-at-a-time)
-    encode.py      — handle_encode, setup_dataset
+    encode.py      — handle_encode (suffix walk + neighbor resolution)
 server/
   app.py           — Flask REST API
 data/              — test corpus (English, Hebrew, mixed)
@@ -213,6 +215,9 @@ python3 -m langstats.api.loader --archive-dir data/subs --db search.db
 
 # Quick test: 5 pages only
 python3 -m langstats.api.loader --archive-dir data/subs --db search.db --cutoff 5
+
+# Skip embedding computation
+python3 -m langstats.api.loader --archive-dir data/subs --db search.db --no-embed
 ```
 
 The loader is idempotent — it skips already-loaded (archive, lang) pairs unless `--force` is passed.
@@ -247,11 +252,13 @@ Incremental suffix encoding with search-as-you-type continuations. Given a text 
 
 **Parameters:**
 
-| Param   | Type   | Required | Description                     |
-|---------|--------|----------|---------------------------------|
-| dataset | string | yes      | Archive stem, e.g. `en-he.txt`  |
-| lang    | string | yes      | Language code, e.g. `he`        |
-| input   | string | yes      | Current user input              |
+| Param     | Type    | Required | Description                              |
+|-----------|---------|----------|------------------------------------------|
+| dataset   | string  | yes      | Archive stem, e.g. `en-he.txt`           |
+| lang      | string  | yes      | Language code, e.g. `he`                 |
+| input     | string  | yes      | Current user input                       |
+| neighbors | integer | no       | Max neighbors per code (default 5, 0 disables) |
+| min_sim   | float   | no       | Minimum cosine similarity for neighbors (default 0.3) |
 
 **Example:**
 
@@ -262,13 +269,18 @@ GET /encode?dataset=en-he.txt&lang=en&input=the+qu
 ```json
 {
   "committed": [
-    {"code": 12, "suffix": "th", "offset": 0, "length": 2},
-    {"code": 7,  "suffix": "e ",  "offset": 2, "length": 2}
+    {"code": 12, "suffix": "th", "offset": 0, "length": 2, "neighbors": [
+      {"code": 5, "suffix": "wh", "similarity": 0.82}
+    ]},
+    {"code": 7,  "suffix": "e ",  "offset": 2, "length": 2, "neighbors": []}
   ],
   "buffer": {
     "text": "qu",
     "code": 44,
-    "offset": 4
+    "offset": 4,
+    "neighbors": [
+      {"code": 91, "suffix": "que", "similarity": 0.71}
+    ]
   },
   "continuations": [
     {"code": 91,  "suffix": "que"},
@@ -356,7 +368,12 @@ GET /pair?dataset=en-he.txt&line=42
         "content": "the quick brown fox",
         "open_punc": "",
         "close_punc": ".\n",
-        "codes": [12, 7, 3, 44]
+        "codes": [
+          {"code": 12, "length": 2, "cluster": 4},
+          {"code": 7, "length": 2, "cluster": 1},
+          {"code": 3, "length": 3, "cluster": 4},
+          {"code": 44, "length": 2, "cluster": null}
+        ]
       }
     ]
   },
@@ -366,12 +383,19 @@ GET /pair?dataset=en-he.txt&line=42
         "content": "השועל החום המהיר",
         "open_punc": "",
         "close_punc": ".\n",
-        "codes": [5, 22, 8, 31]
+        "codes": [
+          {"code": 5, "length": 3, "cluster": 0},
+          {"code": 22, "length": 4, "cluster": 2},
+          {"code": 8, "length": 5, "cluster": 0},
+          {"code": 31, "length": 3, "cluster": null}
+        ]
       }
     ]
   }
 }
 ```
+
+Each code object includes `code` (integer), `length` (suffix length in characters), and `cluster` (k-means cluster ID from embeddings, or `null` when embeddings are not loaded).
 
 Each key is a language code. A language appears only if loaded for this archive. If no segments exist for the given line, that language's `segments` list is empty.
 
