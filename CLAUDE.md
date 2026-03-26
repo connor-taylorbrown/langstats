@@ -32,3 +32,16 @@ All deps live in `requirements.txt`. When adding a dependency, install into the 
 - Pre-commit runs ruff — fix lint before committing
 - Before adding, removing, or restructuring tests, read `arch/test_overview.md` for a map of existing coverage
 - Red-green TDD: write a failing test first, then write the minimum code to make it pass. Do not write production code without a failing test driving it
+
+## Writing specs
+
+Specs live in `arch/`. Before writing one, read the source files you're speccing against — don't rely on summaries or memory alone.
+
+- Read the current implementation of any function/module being changed or extended
+- Read the existing tests (`arch/test_overview.md` has the map) to understand what's already covered
+- Read the DB schema (grep for `CREATE TABLE`) — don't invent columns or tables that don't exist
+- Read `arch/api/openapi.yaml` and `README.md` for current API surface
+- Show concrete signatures (before/after), SQL, and pseudocode — not just prose descriptions
+- Include a test plan as a table: test name | what it validates
+- Note backwards compatibility: default values that preserve existing behavior
+- Note performance characteristics: what's bounded, what could blow up

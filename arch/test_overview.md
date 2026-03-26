@@ -96,14 +96,12 @@ Greedy longest-suffix matching (`suffix_walk()`).
 
 ### `test_continuations.py`
 
-Suffix continuation queries and LRU caching.
+Suffix continuation queries.
 
 - **`_raw_query()`** — SQL range query helper
 - **TestContinuationsBasic** — Subtree results, deep subtree, leaf/missing
   buffer, empty buffer
 - **TestContinuationCodes** — Code lookup verification
-- **TestContinuationDecorator** — LRU cache: transparency, hits, misses,
-  eviction
 
 ### `test_store.py`
 

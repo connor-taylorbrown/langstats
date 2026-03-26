@@ -1,5 +1,12 @@
 # Dataset Class — Design Sketch & Test Plan
 
+> **Status: Implemented.** See `langstats/api/dataset.py` (Dataset,
+> CachedDataset), `langstats/api/store.py` (SqliteStore), and
+> `tests/api/test_dataset.py` / `tests/api/test_store.py` for the
+> implementation and tests. The spec below is the original design sketch
+> and may not reflect all details of the final implementation (e.g.,
+> `segments_fn` was added to Dataset, `lru_continuations` was removed).
+
 ## Problem
 
 Data access and caching for request handlers is ad-hoc and inconsistent:

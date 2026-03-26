@@ -1,6 +1,5 @@
 import math
 from dataclasses import dataclass
-from functools import lru_cache, wraps
 
 from langstats.trie.encoding import CodeBook
 
@@ -32,25 +31,6 @@ class Continuation:
     code: int
     suffix: str
 
-
-def lru_continuations(maxsize=4096):
-    def decorator(fn):
-        @lru_cache(maxsize=maxsize)
-        def cached_lookup(dataset_id, buffer):
-            return tuple(fn(dataset_id, buffer))
-
-        @wraps(fn)
-        def wrapper(dataset_id, buffer, suffix_to_code):
-            suffixes = cached_lookup(dataset_id, buffer)
-            return [
-                Continuation(code=suffix_to_code[s], suffix=s)
-                for s in suffixes
-            ]
-
-        wrapper.cache_info = cached_lookup.cache_info
-        wrapper.cache_clear = cached_lookup.cache_clear
-        return wrapper
-    return decorator
 
 
 class SqliteStore:

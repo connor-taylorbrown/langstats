@@ -1,5 +1,9 @@
 # `/pair` Code Enrichment — Spec
 
+> **Status: Implemented.** See `langstats/api/pair.py` (handle_pair) and
+> `tests/api/test_pair.py` for the implementation and tests. The spec
+> below is the original design sketch.
+
 ## Summary
 
 Replace the flat `codes: [int]` list in each `/pair` segment with a list

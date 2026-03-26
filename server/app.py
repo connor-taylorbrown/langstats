@@ -39,6 +39,11 @@ def create_app():
     db_path = os.environ["DB_PATH"]
     cache_maxsize = int(os.environ.get("LRU_CACHE_MAXSIZE", "4096"))
 
+    # Thread safety: a single connection is shared across Flask request threads.
+    # SQLite's serialized threading mode makes this safe for concurrent reads,
+    # but concurrent writes or long transactions could block.  The API is
+    # read-only, so this is acceptable.  For write workloads, switch to a
+    # connection-per-request pattern.
     con = sqlite3.connect(db_path, check_same_thread=False)
     store = SqliteStore(con)
 

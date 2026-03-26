@@ -1,5 +1,9 @@
 # `/encode` Neighbors Enhancement — Spec
 
+> **Status: Implemented.** See `langstats/api/encode.py` (handle_encode,
+> EncodeResult, NeighborEntry) and `tests/api/test_encode.py` for the
+> implementation and tests. The spec below is the original design sketch.
+
 ## Summary
 
 Add a `neighbors` list to each `CommittedCode` and to `BufferState` in the

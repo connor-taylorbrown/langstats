@@ -2,7 +2,7 @@ import sqlite3
 import zipfile
 
 from langstats.api.loader import load_dataset
-from langstats.api.store import build_codebook_from_rows, lru_continuations
+from langstats.api.store import build_codebook_from_rows
 
 
 def _make_archive(tmp_path, en_lines, xx_lines, pair="en-xx"):
@@ -93,59 +93,3 @@ class TestContinuationCodes:
         suffixes = _raw_query(con, did, "t")
         for s in suffixes:
             assert s in cb.suffix_to_code
-
-
-# -- LRU decorator -----------------------------------------------------------
-
-class TestContinuationDecorator:
-    def test_decorator_transparent(self, tmp_path):
-        con, cb, did = _setup(tmp_path)
-
-        def raw(dataset_id, buffer):
-            return _raw_query(con, dataset_id, buffer)
-
-        get_cont = lru_continuations(maxsize=128)(raw)
-        result = get_cont(did, "t", cb.suffix_to_code)
-
-        # Compare with manual resolution
-        expected_suffixes = _raw_query(con, did, "t")
-        assert [c.suffix for c in result] == expected_suffixes
-        assert all(c.code == cb.suffix_to_code[c.suffix] for c in result)
-
-    def test_cache_hit(self, tmp_path):
-        con, cb, did = _setup(tmp_path)
-
-        def raw(dataset_id, buffer):
-            return _raw_query(con, dataset_id, buffer)
-
-        get_cont = lru_continuations(maxsize=128)(raw)
-        get_cont(did, "t", cb.suffix_to_code)
-        get_cont(did, "t", cb.suffix_to_code)
-        info = get_cont.cache_info()
-        assert info.hits == 1
-        assert info.misses == 1
-
-    def test_cache_miss_on_different_buffer(self, tmp_path):
-        con, cb, did = _setup(tmp_path)
-
-        def raw(dataset_id, buffer):
-            return _raw_query(con, dataset_id, buffer)
-
-        get_cont = lru_continuations(maxsize=128)(raw)
-        get_cont(did, "t", cb.suffix_to_code)
-        get_cont(did, "s", cb.suffix_to_code)
-        info = get_cont.cache_info()
-        assert info.misses == 2
-
-    def test_maxsize_eviction(self, tmp_path):
-        con, cb, did = _setup(tmp_path)
-        def raw(dataset_id, buffer):
-            return _raw_query(con, dataset_id, buffer)
-
-        get_cont = lru_continuations(maxsize=2)(raw)
-        get_cont(did, "a", cb.suffix_to_code)
-        get_cont(did, "b", cb.suffix_to_code)
-        get_cont(did, "c", cb.suffix_to_code)
-        info = get_cont.cache_info()
-        assert info.misses == 3
-        assert info.currsize == 2

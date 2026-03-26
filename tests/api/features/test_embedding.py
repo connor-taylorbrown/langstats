@@ -7,6 +7,11 @@ import numpy as np
 from langstats.api.loader import load_dataset
 from langstats.api.features.embedding import EmbeddingFeature
 
+# NOTE: These tests use a 3-line corpus and validate structure only (vector
+# length, cluster bounds, neighbor ordering).  Embedding *quality* (e.g.,
+# co-occurring codes are more similar) is tested in tests/trie/test_embedding.py
+# against the underlying train_embeddings function.
+
 
 def _make_archive(tmp_path, en_lines, xx_lines, pair="en-xx"):
     archive = tmp_path / f"{pair}.txt.zip"
