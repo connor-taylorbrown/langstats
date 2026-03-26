@@ -161,6 +161,34 @@ class TestSearchHappyPath:
         assert resp.content_type.startswith("application/json")
 
 
+class TestSearchSimilarityHTTP:
+    """HTTP-level tests for similarity search."""
+
+    def test_default_is_and_behavior(self, client):
+        """Without min_sim, response matches current AND behavior."""
+        resp = client.get("/search?dataset=en-xx.txt&lang=xx&codes=1")
+        assert resp.status_code == 200
+        data = resp.get_json()
+        # All segments should have score == 1.0 (single exact code)
+        for seg in data["segments"]:
+            assert seg["score"] == 1.0
+
+    def test_min_sim_param_accepted(self, client):
+        """?min_sim=0.5 returns 200."""
+        resp = client.get(
+            "/search?dataset=en-xx.txt&lang=xx&codes=1&min_sim=0.5"
+        )
+        assert resp.status_code == 200
+
+    def test_score_in_response(self, client):
+        """JSON response segments have score field."""
+        resp = client.get("/search?dataset=en-xx.txt&lang=xx&codes=1")
+        data = resp.get_json()
+        for seg in data["segments"]:
+            assert "score" in seg
+            assert isinstance(seg["score"], float)
+
+
 # ---------------------------------------------------------------------------
 # /pair integration tests
 # ---------------------------------------------------------------------------

@@ -78,10 +78,11 @@ paths:
   /search:
     get:
       operationId: search
-      summary: Search segments by code intersection
+      summary: Search segments by similarity-scored code matching
       description: >
-        Returns segments containing ALL given codes (AND semantics)
-        via inverted-index intersection.
+        Scores segments by summing best similarities for each query code.
+        Defaults to strict AND (min_sim=1.0). Lower min_sim enables fuzzy
+        matching via embedding neighbors.
       parameters:
         - name: dataset
           in: query
@@ -102,6 +103,16 @@ paths:
             type: string
           description: Comma-separated codepoints to intersect (AND semantics)
           example: "3,7,12"
+        - name: min_sim
+          in: query
+          required: false
+          schema:
+            type: number
+            format: float
+            default: 1.0
+          description: >
+            Minimum cosine similarity for neighbor expansion.
+            1.0 = strict AND (default). Lower values enable fuzzy matching.
         - name: limit
           in: query
           required: false
@@ -250,7 +261,7 @@ components:
 
     SearchHit:
       type: object
-      required: [segment_id, line, content]
+      required: [segment_id, line, content, score]
       properties:
         segment_id:
           type: integer
@@ -259,6 +270,10 @@ components:
           description: Global corpus line number (identifies the translation pair)
         content:
           type: string
+        score:
+          type: number
+          format: float
+          description: Sum of best similarities for each query code
 
     SearchResult:
       type: object

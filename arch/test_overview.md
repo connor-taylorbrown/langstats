@@ -64,6 +64,11 @@ The `/search` endpoint.
 - **TestSearchAndSemantics** — AND intersection over multiple codes
 - **TestSearchPagination** — limit/offset parameters
 - **TestSearchNoMatches** — Empty result handling
+- **TestSimilaritySearch** — Similarity-scored search: default AND, fuzzy
+  expansion, descending scores, exact score == n, score field, neighbor
+  contribution, no-embeddings degradation
+- **TestSimilarityPagination** — Pagination with scored results: total
+  reflects all matches, offset skips top results
 
 ### `test_pair.py`
 
@@ -276,6 +281,8 @@ Flask integration tests for the REST API.
   validation
 - **TestSearchMissingParams** / **TestSearchUnknownDataset** /
   **TestSearchHappyPath** — `/search` responses
+- **TestSearchSimilarityHTTP** — Similarity search via HTTP: AND default,
+  `min_sim` param accepted, `score` in response
 - **TestPairHappyPath** / **TestPairEdgeCases** — `/pair` responses
 - **TestEncodeNeighborsHTTP** — Neighbors in HTTP response, `?neighbors=0`,
   custom params

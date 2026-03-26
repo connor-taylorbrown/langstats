@@ -139,9 +139,11 @@ def create_app():
 
         limit = request.args.get("limit", 50, type=int)
         offset = request.args.get("offset", 0, type=int)
+        min_sim = request.args.get("min_sim", 1.0, type=float)
 
         result = handle_search(
-            con, ds.dataset_id, codes=codes, limit=limit, offset=offset,
+            con, ds.dataset_id, codes=codes,
+            min_sim=min_sim, limit=limit, offset=offset,
         )
         return jsonify(result)
 
