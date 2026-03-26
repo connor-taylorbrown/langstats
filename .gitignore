@@ -1,7 +1,6 @@
 venv/
 __pycache__/
-.claude/*
-!.claude/settings.json
+.claude/
 data/subs/
 .env
 *.db
