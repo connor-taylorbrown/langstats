@@ -33,7 +33,7 @@ This updates `pyproject.toml` and `uv.lock` in one step.
 - Small test archives via `_make_archive(tmp_path, ...)` helper (see `test_corpus.py`)
 - Inline trie construction for unit tests: `trie = SuffixTrie(); trie.insert_segment("...")`
 - Pre-commit runs ruff — fix lint before committing
-- Before adding, removing, or restructuring tests, read `arch/test_overview.md` for a map of existing coverage
+- Before adding, removing, or restructuring tests, read `arch/api/test_overview.md` for a map of existing coverage
 
 ## Preflight check
 
@@ -49,6 +49,6 @@ A feature is complete when:
 2. No existing tests broken
 3. Ruff lint passes (pre-commit runs this)
 4. OpenAPI spec (`arch/api/openapi.yaml`) updated if API surface changed
-5. Test overview (`arch/test_overview.md`) updated if tests added/removed/restructured
+5. Test overview (`arch/api/test_overview.md`) updated if tests added/removed/restructured
 6. README.md updated if API behaviour, parameters, or response shapes changed
 7. Spec in `arch/` marked as implemented or removed if fully delivered

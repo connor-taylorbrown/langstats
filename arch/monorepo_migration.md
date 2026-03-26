@@ -269,7 +269,7 @@ Update the directory structure section. The `langstats/` package path in
 examples changes from `langstats/` to `server/langstats/`. CLI invocations
 change to `cd server && ...`.
 
-### Step 10: Update arch/test_overview.md
+### Step 10: Update arch/api/test_overview.md
 
 All test paths change from `tests/` to `server/tests/`. Mechanical
 find-and-replace.

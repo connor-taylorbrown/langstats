@@ -23,7 +23,7 @@ test, then the code to pass it.
 Specs live in `arch/`. Before writing one, read the source files you're speccing against — don't rely on summaries or memory alone.
 
 - Read the current implementation of any function/module being changed or extended
-- Read the existing tests (`arch/test_overview.md` has the map) to understand what's already covered
+- Read the existing tests (`arch/api/test_overview.md` or `arch/ui/test_overview.md`) to understand what's already covered
 - Read the DB schema (grep for `CREATE TABLE`) — don't invent columns or tables that don't exist
 - Read `arch/api/openapi.yaml` and `README.md` for current API surface
 - Show concrete signatures (before/after), SQL, and pseudocode — not just prose descriptions

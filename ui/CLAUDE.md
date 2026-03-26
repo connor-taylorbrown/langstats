@@ -21,6 +21,7 @@ Based on [bulletproof-react](https://github.com/alan2207/bulletproof-react/blob/
 - **No barrel files.** Import directly from the file, not from an `index.ts`. Barrel files break Vite tree-shaking.
 - **Colocate types** with the module that defines them. No central `types.ts` file.
 - **Colocate tests** next to source: `hooks/useEncode.ts` -> `hooks/__tests__/useEncode.test.ts`.
+- Before adding, removing, or restructuring tests, read `arch/ui/test_overview.md` for a map of existing coverage
 
 ### Adding a feature
 
@@ -73,6 +74,8 @@ cd ui && npx tsc --noEmit          # 1. type check
 cd ui && npm test                  # 2. all vitest tests pass
 cd ui && npm run lint              # 3. eslint clean
 ```
+
+4. Test overview (`arch/ui/test_overview.md`) updated if tests added/removed/restructured
 
 ### Commands
 
