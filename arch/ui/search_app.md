@@ -41,30 +41,82 @@ App
 
 ## File structure
 
+Follows [Bulletproof React](https://github.com/alan2207/bulletproof-react/blob/master/docs/project-structure.md)
+feature architecture. See `ui/CLAUDE.md` for rules.
+
 ```
 ui/
   package.json
   tsconfig.json
+  eslint.config.js
   vite.config.ts
   index.html
   src/
-    main.tsx                      ReactDOM entry
-    App.tsx                       top-level layout, state coordination
-    api.ts                        fetch wrappers for /encode, /search, /pair
-    types.ts                      TypeScript types mirroring API response shapes
+    app/
+      App.tsx                     top-level layout, state coordination
+      App.css                     layout styling
+      main.tsx                    ReactDOM entry
+    lib/
+      api-client.ts               base fetch helper (base URL, error handling, AbortSignal)
+    testing/
+      handlers.ts                 MSW request handlers
+      setup.ts                    vitest setup (MSW server)
+    features/
+      dataset-select/
+        api/
+          fetch-datasets.ts       GET /datasets fetch wrapper
+        hooks/
+          useDatasets.ts           fetches dataset list on mount
+          __tests__/
+            useDatasets.test.ts
+        components/
+          DatasetSelector.tsx      archive + lang dropdowns
+          __tests__/
+            DatasetSelector.test.tsx
+      encode-input/
+        api/
+          fetch-encode.ts          GET /encode fetch wrapper
+        hooks/
+          useEncode.ts             manages encode state, debounce, buffer-only sends
+          __tests__/
+            useEncode.test.ts
+        state/
+          encode.ts                committed + buffer + continuations reducer
+          __tests__/
+            encode.test.ts
+        components/
+          SearchInput.tsx          input element with committed code chips
+          __tests__/
+            SearchInput.test.tsx
+      search-results/
+        api/
+          fetch-search.ts          GET /search fetch wrapper
+        hooks/
+          useSearch.ts             drives /search from current code set
+          __tests__/
+            useSearch.test.ts
+        components/
+          ResultList.tsx           scrollable result list
+          ResultRow.tsx            single search result with highlight
+          __tests__/
+            ResultList.test.tsx
+      neighbors/
+        components/
+          NeighborView.tsx         horizontal neighbor tag list
+          __tests__/
+            NeighborView.test.tsx
     components/
-      SearchBar.tsx               archive/lang selectors + SearchInput
-      SearchInput.tsx             input element with committed code chips
-      NeighborView.tsx            horizontal neighbor tag list
-      ResultList.tsx              scrollable result list
-      ResultRow.tsx               single search result with highlight
-    hooks/
-      useEncode.ts                manages encode state, debounce, buffer-only sends
-      useSearch.ts                drives /search from current code set
-      useDatasets.ts              fetches dataset list from GET /datasets
-    state/
-      encode.ts                   committed + buffer + continuations reducer
+      SearchBar.tsx                composes DatasetSelector + SearchInput (shared)
 ```
+
+### Feature boundaries
+
+- **No cross-feature imports.** Each feature owns its API calls, hooks, state,
+  and components. Features are composed at the `app/` level.
+- **Unidirectional flow:** `lib/` and `components/` -> `features/` -> `app/`.
+- **Types colocated** with the module that defines them — no central `types.ts`.
+- **No barrel files** — import directly from source files.
+- ESLint enforces all of the above (see `eslint.config.js`).
 
 ## State model
 
@@ -213,4 +265,4 @@ Changing either triggers the dataset/lang change flow (full re-encode).
 - Continuation acceptance via keyboard (Tab/arrow keys).
 - Search history / bookmarking (encode codes in URL hash).
 - Similarity threshold slider in the UI.
-- Continuations query `ORDER BY code` (follow-up to codebook BFS change).
+- ~~Continuations query `ORDER BY code`~~ — delivered in codebook-bfs (see `arch/api/continuations_order.md`).

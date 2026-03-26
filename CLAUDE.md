@@ -1,6 +1,7 @@
 # CLAUDE.md
 
 Read `README.md` for codebase structure, API docs, and examples.
+Read `ui/CLAUDE.md` before working on UI code.
 
 ## Commands
 
@@ -45,6 +46,16 @@ Specs live in `arch/`. Before writing one, read the source files you're speccing
 - Include a test plan as a table: test name | what it validates
 - Note backwards compatibility: default values that preserve existing behavior
 - Note performance characteristics: what's bounded, what could blow up
+
+## Agent permissions
+
+Claude permissions that agents need (e.g. `Bash(npm:*)`, `Bash(npx:*)`) must be
+added to `~/.claude/settings.json`, not to repo-level `.claude/settings.json` or
+`.claude/settings.local.json`. Repo-level settings are not available inside
+agent worktrees. The user-level file is the only scope agents reliably inherit.
+
+Worktree symlink config (`worktree.symlinkDirectories`) also lives in
+`~/.claude/settings.json` for the same reason.
 
 ## Definition of done
 

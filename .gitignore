@@ -6,3 +6,4 @@ data/subs/
 *.db
 htmlcov/
 .coverage
+node_modules/
