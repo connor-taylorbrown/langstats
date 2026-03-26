@@ -5,38 +5,39 @@ Multilingual plain-text segmentation and analysis toolkit.
 ## Structure
 
 ```
-langstats/
-  segmentation/
-    rules.py       — punctuation rule maps (open/close, per script)
-    segment.py     — segment(text) -> nonclustered index
-  trie/
-    nodes.py       — TrieNode, SuffixTrie (LZW-style dictionary)
-    counting.py    — build_trie(text, segments) -> SuffixTrie
-    pruning.py     — prune(trie, threshold) -> SuffixTrie
-    encoding.py    — build_codebook(trie), encode_segment(content, codebook)
-    clustering.py  — js_divergence, build_cluster_tree (AHC over transition rows)
-    landmark_clustering.py — two-phase landmark clustering for large matrices
-    embedding.py       — skip-gram code embeddings (train, nearest, cluster)
-  analysis/
-    loader.py      — segment_file(path), encode_file(path, codebook) -> DataFrame
-    trie_frame.py  — trie_to_frame(trie) -> DataFrame
-    corpus.py      — CorpusConfig (archive iterator with paging/cutoff)
-    pipeline.py    — build_corpus_trie, encode_corpus, build_transition_matrix
-  api/
-    loader.py      — orchestrator: CLI, dataset lifecycle, codebook persistence
-    feature.py     — Feature ABC (standard interface for loader extensions)
-    features/
-      index.py     — inverted index feature (segments + postings tables)
-      embedding.py — embedding feature (vectors, clusters, neighbors tables)
-    dataset.py     — Dataset, CachedDataset (unified data access layer)
-    store.py       — SqliteStore (fetch callables), build_codebook_from_rows
-    walk.py        — suffix_walk (LZW-style, character-at-a-time)
-    encode.py      — handle_encode (suffix walk + neighbor resolution)
 server/
-  app.py           — Flask REST API
-data/              — test corpus (English, Hebrew, mixed)
-data/subs/         — OpenSubtitles parallel corpus archives
-tests/             — parallel test tree
+  langstats/
+    segmentation/
+      rules.py       — punctuation rule maps (open/close, per script)
+      segment.py     — segment(text) -> nonclustered index
+    trie/
+      nodes.py       — TrieNode, SuffixTrie (LZW-style dictionary)
+      counting.py    — build_trie(text, segments) -> SuffixTrie
+      pruning.py     — prune(trie, threshold) -> SuffixTrie
+      encoding.py    — build_codebook(trie), encode_segment(content, codebook)
+      clustering.py  — js_divergence, build_cluster_tree (AHC over transition rows)
+      landmark_clustering.py — two-phase landmark clustering for large matrices
+      embedding.py       — skip-gram code embeddings (train, nearest, cluster)
+    analysis/
+      loader.py      — segment_file(path), encode_file(path, codebook) -> DataFrame
+      trie_frame.py  — trie_to_frame(trie) -> DataFrame
+      corpus.py      — CorpusConfig (archive iterator with paging/cutoff)
+      pipeline.py    — build_corpus_trie, encode_corpus, build_transition_matrix
+    api/
+      loader.py      — orchestrator: CLI, dataset lifecycle, codebook persistence
+      feature.py     — Feature ABC (standard interface for loader extensions)
+      features/
+        index.py     — inverted index feature (segments + postings tables)
+        embedding.py — embedding feature (vectors, clusters, neighbors tables)
+      dataset.py     — Dataset, CachedDataset (unified data access layer)
+      store.py       — SqliteStore (fetch callables), build_codebook_from_rows
+      walk.py        — suffix_walk (LZW-style, character-at-a-time)
+      encode.py      — handle_encode (suffix walk + neighbor resolution)
+  app.py             — Flask REST API
+  tests/             — parallel test tree
+ui/                  — TypeScript/React frontend
+data/                — test corpus (English, Hebrew, mixed)
+data/subs/           — OpenSubtitles parallel corpus archives
 ```
 
 ## Segmentation
@@ -204,20 +205,21 @@ A read-only search API for encoding text against a loaded dataset. The database 
 See [arch/api/](arch/api/) for the full architecture sketch, including:
 
 - **[overview.md](arch/api/overview.md)** — endpoint specs, database schema, SQL queries, pseudocode, and test plan
-- **[openapi.yaml](arch/api/openapi.yaml)** — OpenAPI 3.1.0 spec (validate with `./venv/bin/python -c "import yaml; yaml.safe_load(open('arch/api/openapi.yaml'))"`)
+- **[openapi.yaml](arch/api/openapi.yaml)** — OpenAPI 3.1.0 spec (validate with `uv run python -c "import yaml; yaml.safe_load(open('../arch/api/openapi.yaml'))"`)
 
-When adding or modifying an endpoint, update both files. The OpenAPI spec defines the parameter types, response schemas, and status codes; the overview provides the implementation detail (SQL, caching, pseudocode). The handler modules under `langstats/api/` (`encode.py`, `search.py`, `pair.py`) are the source of truth for response shapes — match the spec to what they return.
+When adding or modifying an endpoint, update both files. The OpenAPI spec defines the parameter types, response schemas, and status codes; the overview provides the implementation detail (SQL, caching, pseudocode). The handler modules under `server/langstats/api/` (`encode.py`, `search.py`, `pair.py`) are the source of truth for response shapes — match the spec to what they return.
 
 ### 1. Load datasets
 
 ```bash
-python3 -m langstats.api.loader --archive-dir data/subs --db search.db
+cd server
+uv run python -m langstats.api.loader --archive-dir ../data/subs --db ../search.db
 
 # Quick test: 5 pages only
-python3 -m langstats.api.loader --archive-dir data/subs --db search.db --cutoff 5
+uv run python -m langstats.api.loader --archive-dir ../data/subs --db ../search.db --cutoff 5
 
 # Skip embedding computation
-python3 -m langstats.api.loader --archive-dir data/subs --db search.db --no-embed
+uv run python -m langstats.api.loader --archive-dir ../data/subs --db ../search.db --no-embed
 ```
 
 The loader is idempotent — it skips already-loaded (archive, lang) pairs unless `--force` is passed.
@@ -239,7 +241,8 @@ LRU_CACHE_MAXSIZE=4096
 ### 3. Run
 
 ```bash
-flask --app server.app:create_app run
+cd server
+uv run flask --app app:create_app run
 ```
 
 ### GET /datasets
@@ -441,7 +444,8 @@ Each key is a language code. A language appears only if loaded for this archive.
 ## Tests
 
 ```
-python3 -m pytest tests/ -v
+cd server
+uv run pytest tests/ -v
 ```
 
 ## Examples

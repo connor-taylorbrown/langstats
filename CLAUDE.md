@@ -1,38 +1,22 @@
 # CLAUDE.md
 
 Read `README.md` for codebase structure, API docs, and examples.
-Read `ui/CLAUDE.md` before working on UI code.
 
-## Commands
+## Packages
 
-```
-./venv/bin/python -m pytest tests/ -v          # run tests
-./venv/bin/python -m pytest tests/ -v -W error # run tests, warnings as errors
-```
+- Read `server/CLAUDE.md` before working on Python code.
+- Read `ui/CLAUDE.md` before working on UI code.
 
-Use `./venv/bin/python -m` (not bare `python3 script.py`) so imports resolve correctly and all dependencies are available.
+## Red-green TDD
 
-## Dependencies
+Non-negotiable. For every behaviour change:
 
-All deps live in `requirements.txt`. When adding a dependency, install into the venv and update `requirements.txt` in the same change:
+1. **Red:** Write a failing test. Run it and confirm it fails.
+2. **Green:** Write the minimum production code to make it pass.
+3. **Refactor** only once green.
 
-```
-./venv/bin/pip install <package>
-```
-
-## Conventions
-
-- Tests mirror source tree: `langstats/trie/foo.py` -> `tests/trie/test_foo.py`
-- One test class per behaviour, named `TestDescriptiveName`
-- Test methods: `test_<specific_case>`
-- Plain `assert` statements (no unittest-style `self.assert*`)
-- No project-level `conftest.py`; fixtures are local helpers in each test file
-- Temp files via pytest `tmp_path` fixture
-- Small test archives via `_make_archive(tmp_path, ...)` helper (see `test_corpus.py`)
-- Inline trie construction for unit tests: `trie = SuffixTrie(); trie.insert_segment("...")`
-- Pre-commit runs ruff — fix lint before committing
-- Before adding, removing, or restructuring tests, read `arch/test_overview.md` for a map of existing coverage
-- Red-green TDD: write a failing test first, then write the minimum code to make it pass. Do not write production code without a failing test driving it
+Do not write production code without a failing test driving it. Alternate: one
+test, then the code to pass it.
 
 ## Writing specs
 
@@ -56,15 +40,3 @@ agent worktrees. The user-level file is the only scope agents reliably inherit.
 
 Worktree symlink config (`worktree.symlinkDirectories`) also lives in
 `~/.claude/settings.json` for the same reason.
-
-## Definition of done
-
-A feature is complete when:
-
-1. All new tests pass (`./venv/bin/python -m pytest tests/ -v -W error`)
-2. No existing tests broken
-3. Ruff lint passes (pre-commit runs this)
-4. OpenAPI spec (`arch/api/openapi.yaml`) updated if API surface changed
-5. Test overview (`arch/test_overview.md`) updated if tests added/removed/restructured
-6. README.md updated if API behaviour, parameters, or response shapes changed
-7. Spec in `arch/` marked as implemented or removed if fully delivered

@@ -29,7 +29,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv("DB_PATH", db_path)
     monkeypatch.setenv("LRU_CACHE_MAXSIZE", "64")
 
-    from server.app import create_app
+    from app import create_app
 
     app = create_app()
     app.config["TESTING"] = True
@@ -211,7 +211,7 @@ def pair_client(tmp_path, monkeypatch):
     monkeypatch.setenv("DB_PATH", db_path)
     monkeypatch.setenv("LRU_CACHE_MAXSIZE", "64")
 
-    from server.app import create_app
+    from app import create_app
 
     app = create_app()
     app.config["TESTING"] = True

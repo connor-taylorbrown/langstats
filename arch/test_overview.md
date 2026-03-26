@@ -2,13 +2,13 @@
 
 ## Structure
 
-Tests mirror the source tree:
+Tests mirror the source tree under `server/`:
 
-- `tests/api/` — API endpoint and data layer tests
-- `tests/analysis/` — Pipeline and corpus analysis tests
-- `tests/trie/` — Core trie data structure tests
-- `tests/segmentation/` — Text segmentation tests
-- `tests/server/` — Flask integration tests
+- `server/tests/api/` — API endpoint and data layer tests
+- `server/tests/analysis/` — Pipeline and corpus analysis tests
+- `server/tests/trie/` — Core trie data structure tests
+- `server/tests/segmentation/` — Text segmentation tests
+- `server/tests/server/` — Flask integration tests
 
 ---
 

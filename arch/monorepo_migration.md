@@ -42,14 +42,16 @@ lint script and the hook dispatches based on which files are staged.
 
 ```
 langstats/                          <- repo root
-  .venv/                            <- Python deps (renamed from venv/)
+  .venv/                            <- Python deps (managed by uv)
   node_modules/                     <- Node deps (hoisted from ui/)
+  pyproject.toml                    <- uv workspace root + npm workspace root
   package.json                      <- npm workspace root: {"workspaces": ["ui"]}
+  uv.lock                          <- uv lockfile (committed)
   server/                           <- Python package
     langstats/                      <- Python source (moved from root)
     app.py                          <- Flask app (already here)
     tests/                          <- Python tests (moved from root)
-    requirements.txt                <- Python deps (moved from root)
+    pyproject.toml                  <- Python deps (replaces requirements.txt)
     vulture_whitelist.py            <- moved from root
     CLAUDE.md                       <- Python-specific commands, conventions, DoD
     lint.sh                         <- ruff + vulture (extracted from pre-commit)
@@ -78,34 +80,72 @@ All moves use `git mv` to preserve history.
 ```bash
 git mv langstats server/langstats
 git mv tests server/tests
-git mv requirements.txt server/requirements.txt
 git mv vulture_whitelist.py server/vulture_whitelist.py
 git mv segmentation.ipynb server/segmentation.ipynb
 ```
 
-`server/app.py` already exists — no move needed.
+`server/app.py` already exists — no move needed. `requirements.txt` is
+replaced by `server/pyproject.toml` (see Step 2) — delete it after migration.
 
-### Step 2: Rename venv
+### Step 2: Set up uv workspace
 
-```bash
-mv venv .venv
+Create root `pyproject.toml` as the uv workspace root:
+
+```toml
+[project]
+name = "langstats-workspace"
+version = "0.0.0"
+requires-python = ">=3.11"
+
+[tool.uv.workspace]
+members = ["server"]
 ```
 
-Not tracked by git (gitignored), so `mv` not `git mv`. Update `.gitignore`
-from `venv/` to `.venv/`.
+Create `server/pyproject.toml` with deps from the old `requirements.txt`:
+
+```toml
+[project]
+name = "langstats"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "flask",
+    "flask-cors",
+    "flask-swagger-ui",
+    "python-dotenv",
+    "pandas",
+    "scipy",
+    "gensim",
+    "scikit-learn",
+    "matplotlib",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "pytest-cov",
+    "ruff",
+    "vulture",
+    "ipykernel",
+]
+```
+
+Delete old `requirements.txt`. Remove old `venv/` directory.
+
+Run `uv sync` from root. This creates `.venv/` at root with all deps
+installed. Update `.gitignore` from `venv/` to `.venv/`.
 
 ### Step 3: Fix Python imports and commands
 
-After the move, Python commands run from `server/`:
+After the move, commands use `uv run` — no path management needed:
 
 ```bash
-cd server && ../.venv/bin/python -m pytest tests/ -v -W error
-cd server && ../.venv/bin/python -m langstats.api.loader --archive-dir ../data/subs --db ../search.db
+cd server && uv run pytest tests/ -v -W error
+cd server && uv run python -m langstats.api.loader --archive-dir ../data/subs --db ../search.db
 ```
 
-Or create a `server/.venv` symlink to `../.venv` so that `./venv` paths still
-work within the server directory. The simpler approach: update CLAUDE.md
-commands to use absolute references.
+`uv run` automatically activates the workspace `.venv/` and resolves the
+correct package. No `../` paths, no symlinks, no manual venv activation.
 
 No Python import paths change — `langstats/` is still a package, just nested
 one level deeper. `python -m langstats.api.loader` still works because the
@@ -139,8 +179,8 @@ cd "$(dirname "$0")"
 staged="$1"  # newline-separated file list, paths relative to repo root
 # Strip server/ prefix for ruff
 relative=$(echo "$staged" | sed 's|^server/||')
-../.venv/bin/python -m ruff check $relative
-../.venv/bin/python -m vulture langstats/ tests/ vulture_whitelist.py
+uv run ruff check $relative
+uv run vulture langstats/ tests/ vulture_whitelist.py
 ```
 
 Create `ui/lint.sh`:
@@ -185,7 +225,7 @@ Each package owns its own lint logic. The hook just dispatches.
 
 **`server/CLAUDE.md`** — Python-specific:
 
-- Commands (`../.venv/bin/python -m pytest tests/ -v -W error`)
+- Commands (`uv run pytest tests/ -v -W error`)
 - Conventions (test structure, fixtures, ruff)
 - Definition of done (tests, ruff, openapi, test_overview, README)
 
@@ -248,7 +288,7 @@ find-and-replace.
 
 After migration:
 
-1. `cd server && ../.venv/bin/python -m pytest tests/ -v -W error` — all pass
+1. `cd server && uv run pytest tests/ -v -W error` — all pass
 2. `cd ui && npx tsc --noEmit` — clean
 3. `cd ui && npx vitest run --passWithNoTests` — clean
 4. `npm run lint --workspace=ui` — clean (from root)
