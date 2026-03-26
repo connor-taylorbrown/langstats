@@ -69,6 +69,18 @@ def create_app():
             _datasets[key] = CachedDataset(ds, continuations_maxsize=cache_maxsize)
         return _datasets[key]
 
+    @app.get("/datasets")
+    def datasets():
+        rows = con.execute(
+            "SELECT archive, lang FROM datasets ORDER BY archive, lang"
+        ).fetchall()
+        return jsonify({
+            "datasets": [
+                {"archive": r[0], "lang": r[1]}
+                for r in rows
+            ]
+        })
+
     @app.get("/encode")
     def encode():
         dataset_name = request.args.get("dataset")

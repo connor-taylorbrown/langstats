@@ -565,3 +565,36 @@ class TestEncodeSearchIntegration:
         result = resp.get_json()
         found = [s["content"] for s in result["segments"]]
         assert content in found
+
+
+# ---------------------------------------------------------------------------
+# /datasets HTTP tests
+# ---------------------------------------------------------------------------
+
+class TestDatasetsEndpoint:
+    def test_returns_200(self, client):
+        resp = client.get("/datasets")
+        assert resp.status_code == 200
+
+    def test_response_has_datasets_list(self, client):
+        resp = client.get("/datasets")
+        data = resp.get_json()
+        assert "datasets" in data
+        assert isinstance(data["datasets"], list)
+
+    def test_entries_have_archive_and_lang(self, client):
+        resp = client.get("/datasets")
+        data = resp.get_json()
+        for entry in data["datasets"]:
+            assert isinstance(entry["archive"], str)
+            assert isinstance(entry["lang"], str)
+
+    def test_loaded_dataset_appears(self, client):
+        resp = client.get("/datasets")
+        data = resp.get_json()
+        pairs = [(e["archive"], e["lang"]) for e in data["datasets"]]
+        assert ("en-xx.txt", "xx") in pairs
+
+    def test_content_type_json(self, client):
+        resp = client.get("/datasets")
+        assert resp.content_type.startswith("application/json")

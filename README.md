@@ -242,6 +242,29 @@ LRU_CACHE_MAXSIZE=4096
 flask --app server.app:create_app run
 ```
 
+### GET /datasets
+
+Returns all loaded archive/language pairs. Use this to discover which `dataset` and `lang` values are available for other endpoints.
+
+**Parameters:** None.
+
+**Example:**
+
+```
+GET /datasets
+```
+
+```json
+{
+  "datasets": [
+    {"archive": "en-he.txt", "lang": "en"},
+    {"archive": "en-he.txt", "lang": "he"}
+  ]
+}
+```
+
+Results are ordered by `(archive, lang)`. An empty list is returned when no datasets are loaded.
+
 ### GET /encode
 
 Incremental suffix encoding with search-as-you-type continuations. Given a text input, the endpoint replays the LZW-style suffix walk against the dataset's codebook and returns:

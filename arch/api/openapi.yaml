@@ -10,6 +10,21 @@ servers:
     description: Local development
 
 paths:
+  /datasets:
+    get:
+      operationId: datasets
+      summary: List loaded datasets
+      description: >
+        Returns all loaded archive/language pairs. Use these values to
+        populate the dataset and lang parameters for other endpoints.
+      responses:
+        "200":
+          description: List of datasets
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DatasetList"
+
   /encode:
     get:
       operationId: encode
@@ -351,6 +366,26 @@ components:
         the segmented and encoded line for that language.
       additionalProperties:
         $ref: "#/components/schemas/LanguageSegments"
+
+    DatasetList:
+      type: object
+      required: [datasets]
+      properties:
+        datasets:
+          type: array
+          items:
+            $ref: "#/components/schemas/DatasetEntry"
+
+    DatasetEntry:
+      type: object
+      required: [archive, lang]
+      properties:
+        archive:
+          type: string
+          description: Archive stem, e.g. "en-he.txt"
+        lang:
+          type: string
+          description: Language code, e.g. "he"
 
     Error:
       type: object

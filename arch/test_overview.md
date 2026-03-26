@@ -293,6 +293,8 @@ Flask integration tests for the REST API.
   length
 - **TestEncodeSearchNeighborsRoundTrip** — Cross-endpoint: neighbor exists in
   search, cluster consistent between `/encode` and `/pair`
+- **TestDatasetsEndpoint** — `/datasets` returns 200, JSON with `datasets` list,
+  entries have `archive`/`lang` strings, loaded dataset appears, content type
 
 ---
 
