@@ -89,7 +89,7 @@ df.head()
 
 ## Encoding
 
-`build_codebook(trie)` assigns a fixed-width integer code to each node via sorted DFS (code 0 is reserved for unknown characters). The code width is `ceil(log2(num_codes))`, derived from the pruned trie's size. `encode_segment(content, codebook)` walks the trie greedily — on a miss, it emits the code for the longest match and re-consumes the breaking character.
+`build_codebook(trie)` assigns a fixed-width integer code to each node via BFS by descending visit count (code 0 is reserved for unknown characters). Within each depth level, more frequent suffixes receive lower codes, so code order is a meaningful proxy for frequency. The code width is `ceil(log2(num_codes))`, derived from the pruned trie's size. `encode_segment(content, codebook)` walks the trie greedily — on a miss, it emits the code for the longest match and re-consumes the breaking character.
 
 ```python
 from langstats.trie.encoding import build_codebook, encode_segment
