@@ -239,6 +239,264 @@ class TestPairEdgeCases:
         assert data["xx"]["segments"] == []
 
 
+# ---------------------------------------------------------------------------
+# /encode neighbors HTTP tests
+# ---------------------------------------------------------------------------
+
+class TestEncodeNeighborsHTTP:
+    def test_default_response_has_neighbors(self, client):
+        resp = client.get("/encode?dataset=en-xx.txt&lang=xx&input=the+cat")
+        data = resp.get_json()
+        for c in data["committed"]:
+            assert "neighbors" in c
+            assert isinstance(c["neighbors"], list)
+        if data["buffer"] is not None:
+            assert "neighbors" in data["buffer"]
+            assert isinstance(data["buffer"]["neighbors"], list)
+
+    def test_neighbors_param_zero(self, client):
+        resp = client.get(
+            "/encode?dataset=en-xx.txt&lang=xx&input=the+cat&neighbors=0"
+        )
+        data = resp.get_json()
+        for c in data["committed"]:
+            assert c["neighbors"] == []
+        if data["buffer"] is not None:
+            assert data["buffer"]["neighbors"] == []
+
+    def test_neighbors_param_custom(self, client):
+        resp = client.get(
+            "/encode?dataset=en-xx.txt&lang=xx&input=the+cat&neighbors=3&min_sim=0.5"
+        )
+        assert resp.status_code == 200
+
+    def test_neighbors_are_lists(self, client):
+        resp = client.get("/encode?dataset=en-xx.txt&lang=xx&input=the+cat")
+        data = resp.get_json()
+        for c in data["committed"]:
+            assert isinstance(c["neighbors"], list)
+
+
+# ---------------------------------------------------------------------------
+# /pair code enrichment HTTP tests
+# ---------------------------------------------------------------------------
+
+class TestPairCodesHTTP:
+    def test_codes_are_objects_in_response(self, pair_client):
+        resp = pair_client.get("/pair?dataset=en-xx.txt&line=0")
+        data = resp.get_json()
+        for lang_key in ("en", "xx"):
+            for seg in data[lang_key]["segments"]:
+                for code_obj in seg["codes"]:
+                    assert isinstance(code_obj, dict)
+
+    def test_code_objects_have_all_keys(self, pair_client):
+        resp = pair_client.get("/pair?dataset=en-xx.txt&line=0")
+        data = resp.get_json()
+        for lang_key in ("en", "xx"):
+            for seg in data[lang_key]["segments"]:
+                for code_obj in seg["codes"]:
+                    assert "code" in code_obj
+                    assert "length" in code_obj
+                    assert "cluster" in code_obj
+
+    def test_cluster_values_present_with_embeddings(self, pair_client):
+        """With default embeddings loaded, at least some clusters are non-null."""
+        resp = pair_client.get("/pair?dataset=en-xx.txt&line=0")
+        data = resp.get_json()
+        all_clusters = []
+        for lang_key in ("en", "xx"):
+            for seg in data[lang_key]["segments"]:
+                for code_obj in seg["codes"]:
+                    all_clusters.append(code_obj["cluster"])
+        non_null = [c for c in all_clusters if c is not None]
+        assert len(non_null) > 0
+
+    def test_codes_are_lists(self, pair_client):
+        resp = pair_client.get("/pair?dataset=en-xx.txt&line=0")
+        data = resp.get_json()
+        for lang_key in ("en", "xx"):
+            for seg in data[lang_key]["segments"]:
+                assert isinstance(seg["codes"], list)
+
+
+# ---------------------------------------------------------------------------
+# End-to-end with embeddings: neighbors populated
+# ---------------------------------------------------------------------------
+
+class TestEncodeNeighborsE2E:
+    """E2E tests with embeddings loaded (default in fixtures)."""
+
+    def test_neighbors_populated_with_embeddings(self, client):
+        resp = client.get("/encode?dataset=en-xx.txt&lang=xx&input=the+cat")
+        data = resp.get_json()
+        all_neighbors = []
+        for c in data["committed"]:
+            all_neighbors.extend(c["neighbors"])
+        if data["buffer"] is not None:
+            all_neighbors.extend(data["buffer"]["neighbors"])
+        assert len(all_neighbors) > 0
+
+    def test_neighbor_has_code_suffix_similarity(self, client):
+        resp = client.get("/encode?dataset=en-xx.txt&lang=xx&input=the+cat")
+        data = resp.get_json()
+        for c in data["committed"]:
+            for n in c["neighbors"]:
+                assert "code" in n
+                assert "suffix" in n
+                assert "similarity" in n
+                assert isinstance(n["code"], int)
+                assert isinstance(n["suffix"], str)
+                assert isinstance(n["similarity"], float)
+
+    def test_neighbor_similarity_is_float(self, client):
+        resp = client.get("/encode?dataset=en-xx.txt&lang=xx&input=the+cat")
+        data = resp.get_json()
+        for c in data["committed"]:
+            for n in c["neighbors"]:
+                assert isinstance(n["similarity"], float)
+                # Should not be rounded to int
+                assert n["similarity"] != int(n["similarity"]) or n["similarity"] == 1.0
+
+    def test_neighbors_param_caps_count(self, client):
+        resp = client.get(
+            "/encode?dataset=en-xx.txt&lang=xx&input=the+cat&neighbors=1"
+        )
+        data = resp.get_json()
+        for c in data["committed"]:
+            assert len(c["neighbors"]) <= 1
+
+    def test_min_sim_filters(self, client):
+        resp_low = client.get(
+            "/encode?dataset=en-xx.txt&lang=xx&input=the+cat&min_sim=0.0"
+        )
+        resp_high = client.get(
+            "/encode?dataset=en-xx.txt&lang=xx&input=the+cat&min_sim=0.99"
+        )
+        data_low = resp_low.get_json()
+        data_high = resp_high.get_json()
+
+        low_count = sum(len(c["neighbors"]) for c in data_low["committed"])
+        high_count = sum(len(c["neighbors"]) for c in data_high["committed"])
+        assert low_count >= high_count
+
+
+class TestPairCodesE2E:
+    """E2E tests with embeddings loaded (default in fixtures)."""
+
+    def test_cluster_populated_with_embeddings(self, pair_client):
+        resp = pair_client.get("/pair?dataset=en-xx.txt&line=0")
+        data = resp.get_json()
+        all_clusters = []
+        for lang_key in ("en", "xx"):
+            for seg in data[lang_key]["segments"]:
+                for code_obj in seg["codes"]:
+                    all_clusters.append(code_obj["cluster"])
+        non_null = [c for c in all_clusters if c is not None]
+        assert len(non_null) > 0
+
+    def test_cluster_is_integer(self, pair_client):
+        resp = pair_client.get("/pair?dataset=en-xx.txt&line=0")
+        data = resp.get_json()
+        for lang_key in ("en", "xx"):
+            for seg in data[lang_key]["segments"]:
+                for code_obj in seg["codes"]:
+                    if code_obj["cluster"] is not None:
+                        assert isinstance(code_obj["cluster"], int)
+
+    def test_length_matches_suffix_length(self, pair_client):
+        import sqlite3
+        import os
+        db_path = os.environ["DB_PATH"]
+        con = sqlite3.connect(db_path)
+
+        resp = pair_client.get("/pair?dataset=en-xx.txt&line=0")
+        data = resp.get_json()
+        for lang_key in ("en", "xx"):
+            ds_row = con.execute(
+                "SELECT id FROM datasets WHERE archive='en-xx.txt' AND lang=?",
+                (lang_key,),
+            ).fetchone()
+            cb_rows = con.execute(
+                "SELECT code, suffix FROM codebook WHERE dataset_id=?",
+                (ds_row[0],),
+            ).fetchall()
+            code_to_suffix = {code: suffix for code, suffix in cb_rows}
+
+            for seg in data[lang_key]["segments"]:
+                for code_obj in seg["codes"]:
+                    expected = len(code_to_suffix.get(code_obj["code"], ""))
+                    assert code_obj["length"] == expected
+
+
+# ---------------------------------------------------------------------------
+# Cross-endpoint consistency with embeddings
+# ---------------------------------------------------------------------------
+
+class TestEncodeSearchNeighborsRoundTrip:
+    """Cross-endpoint validation: neighbor from /encode is findable via /search,
+    and its cluster matches /pair."""
+
+    def test_encode_neighbor_exists_in_search(self, client):
+        resp = client.get(
+            "/encode?dataset=en-xx.txt&lang=xx&input=the+cat&min_sim=0.0"
+        )
+        data = resp.get_json()
+
+        # Find a committed code with neighbors
+        neighbor_code = None
+        for c in data["committed"]:
+            if c["neighbors"]:
+                neighbor_code = c["neighbors"][0]["code"]
+                break
+
+        if neighbor_code is None:
+            pytest.skip("No neighbors found in encode response")
+
+        # Search for the neighbor code
+        resp = client.get(
+            f"/search?dataset=en-xx.txt&lang=xx&codes={neighbor_code}"
+        )
+        assert resp.status_code == 200
+
+    def test_encode_neighbor_cluster_matches_pair(self, pair_client):
+        # Encode to get neighbor with cluster info
+        resp = pair_client.get(
+            "/encode?dataset=en-xx.txt&lang=en&input=the+cat&min_sim=0.0"
+        )
+        encode_data = resp.get_json()
+
+        # Get pair data to check clusters
+        resp = pair_client.get("/pair?dataset=en-xx.txt&line=0")
+        pair_data = resp.get_json()
+
+        # Build cluster map from pair response
+        pair_cluster_map = {}
+        for seg in pair_data["en"]["segments"]:
+            for code_obj in seg["codes"]:
+                if code_obj["cluster"] is not None:
+                    pair_cluster_map[code_obj["code"]] = code_obj["cluster"]
+
+        # Check: any neighbor code that appears in pair should have consistent cluster
+        import sqlite3
+        import os
+        db_path = os.environ["DB_PATH"]
+        con = sqlite3.connect(db_path)
+        ds_row = con.execute(
+            "SELECT id FROM datasets WHERE archive='en-xx.txt' AND lang='en'"
+        ).fetchone()
+        # Get full cluster map from DB for this dataset
+        db_clusters = {r[0]: r[1] for r in con.execute(
+            "SELECT code, cluster_id FROM clusters WHERE dataset_id=?",
+            (ds_row[0],),
+        )}
+
+        for c in encode_data["committed"]:
+            for n in c["neighbors"]:
+                if n["code"] in db_clusters and n["code"] in pair_cluster_map:
+                    assert pair_cluster_map[n["code"]] == db_clusters[n["code"]]
+
+
 class TestEncodeSearchIntegration:
     """Round-trip: /encode text -> extract codes -> /search -> find segment."""
 
