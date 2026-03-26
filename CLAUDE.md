@@ -45,3 +45,14 @@ Specs live in `arch/`. Before writing one, read the source files you're speccing
 - Include a test plan as a table: test name | what it validates
 - Note backwards compatibility: default values that preserve existing behavior
 - Note performance characteristics: what's bounded, what could blow up
+
+## Definition of done
+
+A feature is complete when:
+
+1. All new tests pass (`./venv/bin/python -m pytest tests/ -v -W error`)
+2. No existing tests broken
+3. Ruff lint passes (pre-commit runs this)
+4. OpenAPI spec (`arch/api/openapi.yaml`) updated if API surface changed
+5. Test overview (`arch/test_overview.md`) updated if tests added/removed/restructured
+6. Spec in `arch/` marked as implemented or removed if fully delivered
