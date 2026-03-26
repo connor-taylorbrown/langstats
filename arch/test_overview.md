@@ -27,11 +27,21 @@ Codebook building from database rows.
 **Test corpus:** `"the cat sat on the mat."`, `"the dog sat on the log."`,
 `"the cat and the dog."`
 
+### `test_dataset.py`
+
+Dataset and CachedDataset unit tests.
+
+- **TestDataset** — Delegation tests with injected stubs for all fetch
+  callables (codebook, continuations, clusters, neighbors, segments)
+- **TestCachedDataset** — Codebook/clusters cached, continuations LRU
+  hit/miss/eviction, neighbors not cached, cache_info exposed
+
 ### `test_encode.py`
 
 The `/encode` endpoint logic.
 
-- **`setup()`** — Loads dataset and initialises encode context
+- **`_setup()`** — Loads dataset and returns a `Dataset` (backed by
+  `SqliteStore`)
 - **TestEncodeEndToEnd** — Full encoding pipeline (committed + buffer covers
   input, codes valid, continuations extend buffer)
 - **TestEncodeIncremental** — Character-by-character behaviour (monotonic
@@ -39,6 +49,10 @@ The `/encode` endpoint logic.
 - **TestEncodeEdgeCases** — Empty input, all unknown, single known char
 - **TestEncodeMultipleDatasets** — Two separate datasets, correct codebook and
   continuations per dataset
+- **TestEncodeNeighbors** — Neighbor resolution with stub Dataset (injected
+  data, unknown codes, k=0 disables, suffix/similarity fields)
+- **TestEncodeNeighborsGraceful** — Graceful degradation with empty neighbors
+- **TestEncodeNeighborsIntegration** — Real DB with embeddings skipped
 
 ### `test_search.py`
 
@@ -55,15 +69,18 @@ The `/search` endpoint.
 
 The `/pair` endpoint (parallel line retrieval).
 
-- **TestMissingParams** / **TestUnknownArchive** — Validation and 404s
+- **TestMissingParams** — Validation (missing line)
 - **TestBothLanguages** — Both language keys present with segments
 - **TestSingleLanguage** — Only loaded languages appear
 - **TestNonExistentLine** — Empty segments for invalid line
 - **TestSegmentOrder** — Concatenation reconstructs line, IDs ascending
-- **TestEncodingValid** — Codes in codebook or unknown
+- **TestEncodingValid** — Codes in codebook or unknown (enriched objects)
 - **TestEncodingCorrect** — Codes match `encode_segment()` output
 - **TestPunctuationRoundTrip** — open/close punctuation preserved
 - **TestAsymmetricSegmentation** — Different segment counts per language
+- **TestPairCodesStructure** — Codes are `{code, length, cluster}` objects
+  (stub Dataset, with and without clusters)
+- **TestPairCodesIntegration** — Enriched codes with real DB
 
 **Test data:** English corpus + French (`"le chat assis sur le tapis."`, etc.)
 
@@ -87,6 +104,21 @@ Suffix continuation queries and LRU caching.
 - **TestContinuationCodes** — Code lookup verification
 - **TestContinuationDecorator** — LRU cache: transparency, hits, misses,
   eviction
+
+### `test_store.py`
+
+Codebook building and `SqliteStore` fetch callables.
+
+- **TestBuildCodebookFromRows** — Code/suffix pairs, code assignment, width,
+  empty rows
+- **TestSqliteStoreCodebook** — Returns codebook, matches `build_codebook`
+- **TestSqliteStoreContinuations** — Subtree, empty buffer, leaf buffer
+- **TestSqliteStoreClusters** — Returns dict, nonempty with embeddings, empty
+  for nonexistent dataset
+- **TestSqliteStoreNeighbors** — Grouped dict, respects min_sim/k, empty codes,
+  empty for nonexistent dataset
+- **TestSqliteStoreSegments** — Returns segment rows, empty for nonexistent
+  line
 
 ### `test_feature.py`
 
@@ -118,6 +150,17 @@ Index feature unit tests (segments + postings).
   punctuation, content nonempty (migrated from TestPostingsAndSegments)
 - **TestIndexReload** — Clears segments, clears postings, preserves other
   dataset, reload-then-load repopulates
+
+### `features/test_embedding.py`
+
+Embedding feature unit tests (vectors, clusters, neighbors).
+
+- **TestEmbeddingLoad** — Tables populated, vector length, active codes only,
+  cluster bounds, neighbor ordering/bounds/threshold, zero-neighbors skip
+- **TestEmbeddingReload** — Clears all three tables, preserves other dataset
+- **TestEmbeddingSkip** — `--no-embed` skips all tables
+- **TestEmbeddingSetup** — Parser flags registered, defaults correct
+- **TestEmbeddingDeterministic** — Same seed produces identical output
 
 ---
 
@@ -236,6 +279,15 @@ Flask integration tests for the REST API.
 - **TestSearchMissingParams** / **TestSearchUnknownDataset** /
   **TestSearchHappyPath** — `/search` responses
 - **TestPairHappyPath** / **TestPairEdgeCases** — `/pair` responses
+- **TestEncodeNeighborsHTTP** — Neighbors in HTTP response, `?neighbors=0`,
+  custom params
+- **TestPairCodesHTTP** — Enriched code objects in response, cluster present
+- **TestEncodeNeighborsE2E** — Neighbors populated with embeddings, filtering,
+  field types
+- **TestPairCodesE2E** — Clusters populated with embeddings, types, suffix
+  length
+- **TestEncodeSearchNeighborsRoundTrip** — Cross-endpoint: neighbor exists in
+  search, cluster consistent between `/encode` and `/pair`
 
 ---
 
