@@ -2,6 +2,18 @@
 
 Instructions for agents working in isolated worktrees on this repo.
 
+## Preflight check
+
+Before doing anything else, run these two commands:
+
+```
+ls ./venv/bin/python
+./venv/bin/python -m pytest tests/api/test_search.py::TestSearchNoMatches -v
+```
+
+If either fails, **STOP IMMEDIATELY** and report the error. Do not read files,
+do not write code — just report the failure and exit.
+
 ## Before you start
 
 1. Read `CLAUDE.md` — it has commands, conventions, and the definition of done.
