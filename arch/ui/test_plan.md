@@ -123,8 +123,8 @@ end-to-end flows.
 
 ## What's NOT tested here
 
-- **Flask API correctness** — covered by `tests/server/test_app.py` and
-  `tests/api/` (Python pytest suite).
+- **Flask API correctness** — covered by `server/tests/server/test_app.py` and
+  `server/tests/api/` (Python pytest suite).
 - **Visual styling** — no snapshot or visual regression tests in v1.
 - **Performance** — debounce timing is tested structurally (cancel called),
   not with real timers.

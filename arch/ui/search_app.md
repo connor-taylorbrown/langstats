@@ -105,9 +105,11 @@ ui/
           NeighborView.tsx         horizontal neighbor tag list
           __tests__/
             NeighborView.test.tsx
-    components/
-      SearchBar.tsx                composes DatasetSelector + SearchInput (shared)
 ```
+
+`SearchBar` lives in `app/SearchBar.tsx` (not `components/`), because it
+imports from features — ESLint's `import-x/no-restricted-paths` prevents
+`src/components/` from importing `src/features/`.
 
 ### Feature boundaries
 
@@ -115,6 +117,8 @@ ui/
   and components. Features are composed at the `app/` level.
 - **Unidirectional flow:** `lib/` and `components/` -> `features/` -> `app/`.
 - **Types colocated** with the module that defines them — no central `types.ts`.
+  Types may be duplicated across features (e.g. `NeighborEntry` in both
+  `encode-input` and `neighbors`) — this is intentional.
 - **No barrel files** — import directly from source files.
 - ESLint enforces all of the above (see `eslint.config.js`).
 
@@ -244,6 +248,39 @@ client-side reordering needed. The UI simply slices `continuations[0:5]`.
 | `/encode`   | Buffer changes or dataset changes | `dataset`, `lang`, `input` (buffer only or full text) |
 | `/search`   | Code set changes                  | `dataset`, `lang`, `codes`, `min_sim`, `limit` |
 | `/pair`     | Future: click result row          | `dataset`, `line`                       |
+
+## Infrastructure
+
+### `vite.config.ts`
+
+Required for React plugin (`@vitejs/plugin-react`) and vitest environment
+config (`test.environment: 'jsdom'`, `test.setupFiles`, `test.globals: true`).
+Dev server proxies API requests to the Flask backend.
+
+### `index.html`
+
+Standard Vite SPA entry at `ui/index.html`. References `src/app/main.tsx` as
+the module entry point.
+
+### `api-client.ts`
+
+`apiGet<T>(path, params, signal?)` — constructs URL with query params, calls
+`fetch`, checks `response.ok`, parses JSON. All feature API wrappers import
+from this. Uses relative paths (`/datasets`, not `http://localhost:5000/...`) —
+Vite dev server proxies to Flask.
+
+### `testing/setup.ts`
+
+Creates MSW `setupServer()` with no default handlers. Imports
+`@testing-library/jest-dom/vitest` for DOM matchers. Registers
+`beforeAll`/`afterEach`/`afterAll` lifecycle hooks. Feature tests add
+per-test handlers via `server.use()`.
+
+### `testing/handlers.ts`
+
+Centralized MSW handlers for integration tests only. Created after all
+features land. Not needed during feature development — feature tests use
+`server.use()` per-test to avoid file conflicts between parallel agents.
 
 ## Dependencies
 
