@@ -48,7 +48,7 @@ A feature is complete when:
 1. All new tests pass (`uv run pytest tests/ -v -W error`)
 2. No existing tests broken
 3. Ruff lint passes (pre-commit runs this)
-4. OpenAPI spec (`arch/api/openapi.yaml`) updated if API surface changed
-5. Test overview (`arch/api/test_overview.md`) updated if tests added/removed/restructured
-6. README.md updated if API behaviour, parameters, or response shapes changed
+4. OpenAPI spec changes journaled (`arch/journal/`) if API surface changed
+5. Test overview changes journaled if tests added/removed/restructured
+6. README changes journaled if API behaviour/params/responses changed
 7. Spec in `arch/` marked as implemented or removed if fully delivered

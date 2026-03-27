@@ -4,10 +4,13 @@ Instructions for agents working in isolated worktrees on this repo.
 
 ## Preflight check
 
-Before doing anything else, run the preflight for the package you're working on.
-See that package's `CLAUDE.md` for commands. If any command fails, **STOP
+Before doing anything else, run these checks in order. If any fails, **STOP
 IMMEDIATELY** and report the error. Do not read files, do not write code — just
 report the failure and exit.
+
+1. Check `arch/journal/` is empty. If it contains entries, stop — the
+   orchestrator must reconcile them before agents can proceed.
+2. Run the package-specific preflight (see that package's `CLAUDE.md`).
 
 ## Before you start
 

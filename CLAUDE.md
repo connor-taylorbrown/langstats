@@ -31,6 +31,23 @@ Specs live in `arch/`. Before writing one, read the source files you're speccing
 - Note backwards compatibility: default values that preserve existing behavior
 - Note performance characteristics: what's bounded, what could blow up
 
+## Architecture journal
+
+When a feature adds, removes, or changes tests, API surface, or README-visible
+behaviour, do NOT directly edit the shared docs (`arch/*/test_overview.md`,
+`arch/api/openapi.yaml`, `README.md`). Instead, create a journal entry:
+
+    arch/journal/<branch-name>.md
+
+Format:
+
+    ## <target file>
+    <what changed — enough detail to apply mechanically>
+
+Journal entries are reconciled by the orchestrator (not by agents). Before
+launching agents, check `arch/journal/` — if it is non-empty, apply the
+pending entries to their target files and delete them first.
+
 ## Agent permissions
 
 Claude permissions that agents need (e.g. `Bash(npm:*)`, `Bash(npx:*)`) must be

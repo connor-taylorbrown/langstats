@@ -75,7 +75,7 @@ cd ui && npm test                  # 2. all vitest tests pass
 cd ui && npm run lint              # 3. eslint clean
 ```
 
-4. Test overview (`arch/ui/test_overview.md`) updated if tests added/removed/restructured
+4. Test overview changes journaled (`arch/journal/`) if tests added/removed/restructured
 
 ### Preflight check
 
