@@ -24,3 +24,11 @@
 | `test_filters_langs_by_archive` | Second dropdown shows only langs for selected archive |
 | `test_change_archive_fires_callback` | Selecting archive triggers onChange |
 | `test_change_lang_fires_callback` | Selecting lang triggers onChange |
+
+## `src/features/neighbors/components/__tests__/NeighborView.test.tsx`
+
+| Test | Validates |
+|------|-----------|
+| `renders each neighbor as suffix (similarity) text` | Each neighbor shows formatted tag |
+| `renders empty state when neighbors is empty` | No spans rendered for empty array |
+| `swaps displayed neighbors when re-rendered with different data` | Re-render with new props updates output |
