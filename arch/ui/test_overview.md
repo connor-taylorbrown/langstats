@@ -88,3 +88,14 @@
 | `test_score_displayed` | Score value visible in row |
 | `test_line_displayed` | Line number visible in row |
 | `test_empty_results` | Empty state message when no segments |
+
+## `src/app/__tests__/integration.test.tsx`
+
+| Test | Validates |
+|------|-----------|
+| `test_startup_loads_datasets` | App mounts, fetches /datasets, populates archive and lang selectors |
+| `test_type_and_search` | Type text -> /encode -> codes update -> /search -> results render |
+| `test_dataset_switch_reencodes` | Change archive -> full /encode -> results update |
+| `test_hover_chip_shows_neighbors` | Hover committed chip -> NeighborView shows that code's neighbors |
+| `test_no_search_on_empty_input` | Empty input does not trigger /search |
+| `test_continuation_extends_buffer` | Buffer extends locally within continuations without committing |
