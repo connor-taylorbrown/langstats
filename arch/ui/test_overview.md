@@ -33,6 +33,42 @@
 | `renders empty state when neighbors is empty` | No spans rendered for empty array |
 | `swaps displayed neighbors when re-rendered with different data` | Re-render with new props updates output |
 
+## `src/features/encode-input/state/__tests__/encode.test.ts`
+
+| Test | Validates |
+|------|-----------|
+| `test_append_char_within_continuations` | Buffer extended, no commit |
+| `test_append_char_outside_continuations` | Buffer committed, new buffer started |
+| `test_encode_response_merges` | Server response updates buffer + continuations, committed unchanged |
+| `test_dataset_change_resets_all` | All fields replaced on dataset/lang change |
+| `test_focused_code_defaults_to_buffer` | focusedCode tracks buffer.code when no hover |
+| `test_hover_overrides_focused_code` | Hover sets focusedCode to hovered chip's code |
+
+## `src/features/encode-input/hooks/__tests__/useEncode.test.ts`
+
+| Test | Validates |
+|------|-----------|
+| `test_initial_state_empty` | committed=[], buffer=null, continuations=[] |
+| `test_keystroke_extends_buffer` | Character within continuations extends buffer locally without fetch |
+| `test_keystroke_outside_continuations_commits` | Character not in continuations commits current buffer |
+| `test_commit_triggers_fetch` | New buffer sends /encode with buffer text only |
+| `test_fetch_replaces_buffer_and_continuations` | Server response overwrites buffer and continuations |
+| `test_dataset_change_reencodes_full_input` | Changing dataset/lang sends /encode with full inputText |
+| `test_dataset_change_replaces_all_state` | committed, buffer, continuations all replaced |
+| `test_debounce_cancels_inflight` | Rapid keystrokes cancel previous fetch via debounce |
+| `test_empty_input` | Empty input produces empty committed, null buffer |
+
+## `src/features/encode-input/components/__tests__/SearchInput.test.tsx`
+
+| Test | Validates |
+|------|-----------|
+| `test_renders_committed_chips` | Each committed code renders as a styled span |
+| `test_buffer_is_editable` | Buffer text appears in the editable tail |
+| `test_buffer_highlighted` | Buffer region has highlight styling |
+| `test_hover_chip_sets_focused_code` | mouseenter on chip fires focusedCode callback |
+| `test_mouse_leave_reverts_focused_code` | mouseleave reverts focusedCode to buffer code |
+| `test_keystroke_dispatches_to_reducer` | Typing a character dispatches input action |
+
 ## `src/features/search-results/hooks/__tests__/useSearch.test.ts`
 
 | Test | Validates |
