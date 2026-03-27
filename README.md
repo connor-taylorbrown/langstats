@@ -1,6 +1,86 @@
 # langstats
 
-Multilingual plain-text segmentation and analysis toolkit.
+Multilingual plain-text segmentation and analysis toolkit with a React search UI.
+
+## Quick start
+
+### Prerequisites
+
+- Python 3.11+
+- Node.js 20+
+- [uv](https://docs.astral.sh/uv/) (`curl -LsSf https://astral.sh/uv/install.sh | sh`)
+
+### Install dependencies
+
+```bash
+uv sync --package langstats --all-extras   # Python (creates .venv/ at root)
+npm install                                 # Node (creates node_modules/ at root)
+```
+
+### Load a dataset
+
+```bash
+cd server
+
+# Quick test: 5 pages only
+uv run python -m langstats.api.loader --archive-dir ../data/subs --db ../search.db --cutoff 5
+
+# Full corpus
+uv run python -m langstats.api.loader --archive-dir ../data/subs --db ../search.db
+
+# Skip embedding computation (faster, disables fuzzy search)
+uv run python -m langstats.api.loader --archive-dir ../data/subs --db ../search.db --no-embed
+```
+
+The loader is idempotent — it skips already-loaded (archive, lang) pairs unless `--force` is passed.
+
+### Configure
+
+Copy `.env.example` to `.env` and adjust:
+
+```
+DB_PATH=search.db
+LRU_CACHE_MAXSIZE=4096
+```
+
+| Variable            | Default  | Description                               |
+|---------------------|----------|-------------------------------------------|
+| `DB_PATH`           | required | Path to the SQLite database               |
+| `LRU_CACHE_MAXSIZE` | `4096`   | Max entries in the continuation LRU cache |
+
+### Run
+
+Start the API server and UI dev server in separate terminals:
+
+```bash
+# Terminal 1: Flask API
+cd server
+uv run flask --app app:create_app run
+
+# Terminal 2: React UI
+cd ui
+npx vite
+```
+
+The UI dev server proxies API requests to Flask on port 5000. Open
+`http://localhost:5173` in your browser.
+
+## Tests
+
+```bash
+# Python
+cd server && uv run pytest tests/ -v -W error
+
+# TypeScript
+cd ui && npm test
+
+# Type check
+cd ui && npx tsc --noEmit
+
+# Lint (both)
+cd ui && npm run lint              # eslint
+# Python lint runs via pre-commit hook
+```
 
 ## Structure
 
@@ -35,9 +115,18 @@ server/
       encode.py      — handle_encode (suffix walk + neighbor resolution)
   app.py             — Flask REST API
   tests/             — parallel test tree
-ui/                  — TypeScript/React frontend
+ui/                  — React search app (Vite + Vitest + MSW)
+  src/
+    features/
+      dataset-select/  — archive/language selector
+      encode-input/    — incremental suffix encoding with continuations
+      search-results/  — similarity-scored search results
+      neighbors/       — neighbor tag display
+    app/             — top-level composition
+    lib/             — shared utilities (API client)
 data/                — test corpus (English, Hebrew, mixed)
 data/subs/           — OpenSubtitles parallel corpus archives
+arch/                — specs and design docs
 ```
 
 ## Segmentation
@@ -200,50 +289,14 @@ df.head()
 
 ## REST API
 
-A read-only search API for encoding text against a loaded dataset. The database is populated offline by a loader script; the Flask server serves requests from the pre-built index.
+A read-only search API for encoding text against a loaded dataset. The database is populated offline by the loader script; the Flask server serves requests from the pre-built index.
 
 See [arch/api/](arch/api/) for the full architecture sketch, including:
 
 - **[overview.md](arch/api/overview.md)** — endpoint specs, database schema, SQL queries, pseudocode, and test plan
-- **[openapi.yaml](arch/api/openapi.yaml)** — OpenAPI 3.1.0 spec (validate with `uv run python -c "import yaml; yaml.safe_load(open('../arch/api/openapi.yaml'))"`)
+- **[openapi.yaml](arch/api/openapi.yaml)** — OpenAPI 3.1.0 spec
 
-When adding or modifying an endpoint, update both files. The OpenAPI spec defines the parameter types, response schemas, and status codes; the overview provides the implementation detail (SQL, caching, pseudocode). The handler modules under `server/langstats/api/` (`encode.py`, `search.py`, `pair.py`) are the source of truth for response shapes — match the spec to what they return.
-
-### 1. Load datasets
-
-```bash
-cd server
-uv run python -m langstats.api.loader --archive-dir ../data/subs --db ../search.db
-
-# Quick test: 5 pages only
-uv run python -m langstats.api.loader --archive-dir ../data/subs --db ../search.db --cutoff 5
-
-# Skip embedding computation
-uv run python -m langstats.api.loader --archive-dir ../data/subs --db ../search.db --no-embed
-```
-
-The loader is idempotent — it skips already-loaded (archive, lang) pairs unless `--force` is passed.
-
-### 2. Configure
-
-Copy `.env.example` to `.env` and adjust:
-
-```
-DB_PATH=search.db
-LRU_CACHE_MAXSIZE=4096
-```
-
-| Variable            | Default  | Description                                  |
-|---------------------|----------|----------------------------------------------|
-| `DB_PATH`           | required | Path to the SQLite database                  |
-| `LRU_CACHE_MAXSIZE` | `4096`   | Max entries in the continuation LRU cache    |
-
-### 3. Run
-
-```bash
-cd server
-uv run flask --app app:create_app run
-```
+When adding or modifying an endpoint, update both files. The handler modules under `server/langstats/api/` (`encode.py`, `search.py`, `pair.py`) are the source of truth for response shapes — match the spec to what they return.
 
 ### GET /datasets
 
@@ -440,13 +493,6 @@ Each key is a language code. A language appears only if loaded for this archive.
 |--------|----------------------------------|
 | 400    | Missing `dataset` or `line` parameter |
 | 404    | No languages loaded for this archive  |
-
-## Tests
-
-```
-cd server
-uv run pytest tests/ -v
-```
 
 ## Examples
 
